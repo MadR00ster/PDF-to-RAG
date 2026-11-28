@@ -454,6 +454,37 @@ class ConverterTest(unittest.TestCase):
             first = (coll / "docs" / "sep" / s["file"]).read_text(encoding="utf-8").splitlines()[0]
             self.assertEqual(first.strip("*"), s["breadcrumb"])
 
+    def test_11g_docling_breadcrumbs_collapse_a_line_separator_in_a_bookmark(self):
+        """convert_docling.py read bookmarks with `doc.get_toc()` and wrote the
+        U+2028 inside a title into the breadcrumb, which failed two Tessent
+        manuals in the bake-off (`breadcrumb-file-mismatch`, `furniture`). It
+        now reads them through the same `outline` as convert_manual.py. Runs
+        without Docling: the TOC step and the ancestry it feeds are plain
+        list work."""
+        cd = load_script("convert_docling")
+        cm = load_script("convert_manual")
+        self.assertIs(cd.outline, cm.outline, "the two converters should share one rule")
+        self.assertNotIn(".get_toc()", (SCRIPTS / "convert_docling.py").read_text(encoding="utf-8"),
+                         "a bookmark read around outline() brings the line separator back")
+        pdf = pymupdf.open()
+        for _ in range(3):
+            pdf.new_page()
+        pdf.set_toc([[1, "Chapter 3 Setup", 1], [2, "Mounting", 2], [2, "Torque Values", 3]])
+        toc = cd.outline(pdf)
+        self.assertNotIn(" ", json.dumps(toc, ensure_ascii=False))
+        self.assertEqual([t for _l, t, _p in toc], ["Chapter 3 Setup", "Mounting", "Torque Values"])
+        toc_pos = cd.build_toc_positions(pdf, toc)
+        by_title: dict = {}
+        for i, (_l, t, _p) in enumerate(toc):
+            by_title.setdefault(cd.normalize(t), []).append(i)
+        spans = cd.toc_spans(toc, pdf.page_count)
+        c = {"headings": ["Torque Values"], "pages": [3], "text": ""}
+        ancestors, how = cd.resolve_ancestors(c, toc, toc_pos, by_title, spans, pdf)
+        self.assertEqual((ancestors, how), (["Chapter 3 Setup"], "anchored"))
+        crumb = cd.BREADCRUMB_SEP.join(["Guide"] + ancestors)
+        self.assertEqual(len(("*" + crumb + "*").splitlines()), 1, "the breadcrumb ended its first line early")
+        pdf.close()
+
     def test_11e_a_run_of_one_line_headings_is_one_chunk(self):
         """A slide-like page sets each caption in a larger font, which the
         extractor writes as a heading, and every one was a cut: bsdxg came out

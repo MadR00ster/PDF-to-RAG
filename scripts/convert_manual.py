@@ -72,7 +72,7 @@ except ImportError:
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import editions  # noqa: E402
 import enrich_chunks as ec  # noqa: E402
-from _common import MIN_COMMANDS, detect_shape, looks_like_entry, pick_command_level  # noqa: E402
+from _common import MIN_COMMANDS, detect_shape, looks_like_entry, outline, pick_command_level  # noqa: E402
 from _common import slugify as common_slugify  # noqa: E402
 
 MAX_CHUNK = 9000
@@ -337,14 +337,6 @@ def chunk_spans(md_text: str, dictionary: bool) -> list[Span]:
 
 def chunk_markdown(md_text: str, dictionary: bool) -> list[tuple[str, int, str]]:
     return [(s.heading, s.level, md_text[s.start:s.end]) for s in chunk_spans(md_text, dictionary)]
-
-
-def outline(doc) -> list:
-    """The PDF's bookmarks with each title's whitespace collapsed to single
-    spaces. A title can hold a line separator (U+2028, in two editions of one
-    vendor's manuals), which `str.splitlines` and every reader built on it takes
-    for a line break: a breadcrumb made from it then ends its first line early."""
-    return [[lvl, " ".join(title.split()), page] for lvl, title, page in doc.get_toc()]
 
 
 def trim_span(text: str, start: int, end: int) -> tuple[int, int]:
