@@ -6,10 +6,71 @@ it, what bit earlier sessions, and what is still open.
 
 ## Where things stand
 
-Updated 2026-11-10.
+Updated 2026-11-28.
 
-- `main` has every merged pull request (#1–#15). 130 tests, 1 skipped where
-  Tesseract's language data is missing; `python tests/run_each.py` passes too.
+- **Scope (the user, 2026-11-28): the job is this repo.** Corpora built with
+  it (the user's OneDrive production copy, the `H:\Playground` work copies) are
+  not this repo's work; do not plan reconversions or production updates here.
+  A corpus is only a place to measure the code on.
+- Branches not yet in `main`, both pushed, no pull request yet:
+  - `older-editions` (4 commits): `backfill_pages.py`, the ten older editions
+    measured, two fixes (`convert_manual.py` collapses U+2028 in bookmark
+    titles; `compare_versions` ignores heading levels and list markers).
+  - `docling-decision` (2 commits on top of `older-editions`): `outline()`
+    shared in `_common.py` so `convert_docling.py` collapses U+2028 too (test
+    11g; verified on two real Tessent manuals, `--strict` clean); the Docling
+    against prose-path measurement in `references/retrieval-measurement.md`;
+    SKILL.md's prose routing decided for `convert_manual.py`.
+  - 147 tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
+- `main` has every merged pull request up to #20.
+
+### Next, in order
+
+1. **Land the branches.** Open a pull request for `older-editions` against
+   `main`, then one for `docling-decision` (it carries the first branch's
+   commits until that merges).
+2. **Make the code follow the prose decision** (needs the user's yes; changing
+   a default is theirs). `update_corpus.py` still picks `convert_docling.py` for
+   prose wherever Docling is installed, and `pick_extractor.py` still names it.
+   Plan: `convert_manual` becomes the default prose converter in both;
+   `--prose-converter convert_docling` stays as the fallback for a document
+   whose prose path fails `check_corpus.py --strict`; update the docstrings, the
+   README if it states the routing, and the tests that pin the old choice.
+3. **`STATUS.md` in the corpus output folder** (asked by the user 2026-11-28;
+   design below, not started).
+4. The `--ident-index` decision (below, under "Open work").
+
+### Design: `STATUS.md` for a corpus
+
+A generated, human-readable page at the corpus root (next to
+`mcp-index.sqlite3`) saying what the corpus holds and whether it is healthy, so
+someone opening the folder on another host, or a teammate, needs no tools to
+know its state. Proposed, for the user to confirm before code:
+
+- **Writer:** a new `scripts/corpus_status.py <corpus>`, standard library plus
+  the repo's own modules; `update_corpus.py` calls it as its last step, and it
+  runs on its own. It writes only `STATUS.md`, through a temp file and rename.
+- **Content**, every section derived, nothing typed by hand:
+  - header: generated at, by which script, repo commit if known; "generated,
+    do not edit";
+  - per collection, one table row per document: slug, title, version, current
+    or superseded, converter, chunks, share with pages, figures (unattached),
+    `check_corpus.py` status;
+  - pending work: PDFs in `new_docs/`, `superseded.json` entries not converted,
+    PDFs no document accounts for;
+  - the index: built at, code commit, documents and chunks, and **stale** if
+    any manifest is newer than the index or a document is missing from it;
+  - health: `check_corpus.py` failing checks and warnings by type (`--no-pdf`
+    by default so it stays fast; `--pdf` to sample content).
+- **Rules:** relative paths only (a corpus moves between hosts); stable order
+  (sorted), so two runs on an unchanged corpus write the same bytes apart from
+  the timestamp; no scores unless an eval result file is passed explicitly.
+- **Tests:** on `tests/_support.py`'s fixture corpus: the tables, a stale
+  index, a pending PDF, a failing check, byte-stability across two runs, no
+  absolute paths in the output.
+- **Open questions for the user:** corpus root only, or also one per
+  collection; whether eval scores belong in it; whether `build_search_db.py`
+  should refresh it too.
 - The October 2026 review (`IMPROVEMENT.md`) and the plan that carried it out
   (`TODO.md`, tasks T01–T26) are finished and were deleted on 2026-11-09. Read
   them in git history at `935af75`. What they left open is under "Open work"
@@ -168,10 +229,6 @@ Docling is installed (`--prose-converter convert_manual` overrides).
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- Production's prose manuals carry no page numbers: `check_corpus.py --strict`
-  warns `no-pages` on all five measured (2026-11-28). Reconverting them with the
-  prose path gives every chunk a page and passes `--strict`
-  ("Docling against the prose path"). It waits for the user's go-ahead.
 - Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
   database` lines: a test (or the code it drives) opens a SQLite connection and
   leaves it to the garbage collector.
@@ -182,11 +239,9 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   and asks its questions one at a time.
 - Over HTTP, a call-log line has no client name (only `initialize` carries it
   and no session is kept); it has a `token_id` instead.
-- Ten older PDFs in production are not converted (the entries of its two
-  `superseded.json` files). Converted in the work copy 2026-11-13 with
-  `--prose-converter convert_manual` (`references/retrieval-measurement.md`,
-  "The ten older editions"); production still waits for the user's go-ahead.
-  Three things stop or blur that update: `check_corpus.py --strict` FAILs
+- Converting ten older editions (2026-11-13, `--prose-converter
+  convert_manual`; `references/retrieval-measurement.md`, "The ten older
+  editions") showed three code issues: `check_corpus.py --strict` FAILs
   `tshell-ref-2022-4` (3 chunks of the "Core Mapping ... (R Rules)" section are
   owned by the rule section before it, because the PDF's text writes that
   heading garbled); the index shifts BM25 scores of current editions by adding
