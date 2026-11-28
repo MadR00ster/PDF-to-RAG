@@ -149,24 +149,29 @@ fill one in with a number you did not measure.
 
 | change | what to measure | how |
 |---|---|---|
-| Docling chunks use their own heading | Do later chunks still list the title first? Docling's anchored share after the fix | Convert a real manual with `convert_docling.py`; rerun `references/extractor-benchmark.md`'s method. Needs Docling (several GB) |
 | Short lines that begin the title are kept | Lines no longer deleted as furniture | `enrich_chunks.py <collection> --dry-run --list-furniture` with `TITLE_SHARE = 0` (the old rule) and with 0.6, diffed; for references, reconvert one and run `check_corpus.py` |
-| Page numbers on the light prose path | Strict check and figure links after reconverting prose | Reconvert two or three prose manuals; `check_corpus.py --strict`, the content check, and `extract_figures.py`'s summary against the old conversion |
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
-Two decisions wait: whether `--ident-index` becomes a default (measured
-2026-11-12, see `references/retrieval-measurement.md`), and the prose routing
-SKILL.md marks "under review" (Docling against `convert_manual.py`, now that
-both carry pages).
+One decision waits: whether `--ident-index` becomes a default (measured
+2026-11-12, see `references/retrieval-measurement.md`).
+
+The prose routing is decided (2026-11-28): `convert_manual.py --shape prose`
+and `enrich_chunks.py` are the default, `convert_docling.py` a fallback for a
+document the prose path fails on. The measurement is in
+`references/retrieval-measurement.md`, "Docling against the prose path". Only
+the documents follow it so far: `pick_extractor.py` still names
+`convert_docling.py` for prose, and `update_corpus.py` still picks it where
+Docling is installed (`--prose-converter convert_manual` overrides).
 
 ### Known issues
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- `convert_docling.py` has never run on a real document here: it is checked
-  only by importing it and by unit tests of its pure functions. Convert one
-  real document with it and read the output before relying on it.
+- Production's prose manuals carry no page numbers: `check_corpus.py --strict`
+  warns `no-pages` on all five measured (2026-11-28). Reconverting them with the
+  prose path gives every chunk a page and passes `--strict`
+  ("Docling against the prose path"). It waits for the user's go-ahead.
 - Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
   database` lines: a test (or the code it drives) opens a SQLite connection and
   leaves it to the garbage collector.

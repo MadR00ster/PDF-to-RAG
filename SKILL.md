@@ -144,7 +144,7 @@ Prose and reference documents scored oppositely, by wide margins:
 
 | shape | converter | why |
 |---|---|---|
-| prose | `convert_docling.py` | multi-level TOC-anchored breadcrumbs with a confidence on every chunk. Under review: `convert_manual.py` carries pages as well now, and the routing waits for a comparison on a real corpus |
+| prose | `convert_manual.py --shape prose`, then `enrich_chunks.py` | on five prose manuals it passed `--strict` on all five and scored 75% hit@1 (production's page-less conversions: 74%); `convert_docling.py` passed two, scored 73%, kept 48 of 5,176 pipe-table rows and 10 of 7,486 inline code spans, and ran at 1.06 s a page against 0.66. It is the fallback for a document the prose path fails the output contract on. Measured 2026-11-28: `references/retrieval-measurement.md`, "Docling against the prose path" |
 | reference / dictionary | `convert_manual.py --shape reference` (or `rebuild_reference.py`) | 99–100% entity attribution; Docling-derived headings managed 16–62% |
 | mixed | inspect first | convert the entry chapters as reference, the rest as prose |
 | no bookmark TOC | either, warily | nothing can verify a breadcrumb; treat every ancestor as unverified |

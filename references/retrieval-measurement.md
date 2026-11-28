@@ -1042,6 +1042,124 @@ headings of the old), are not used. The limit is the one `references/editions.md
 already states: prose compares headings only, never text, and I did not have a
 way to check whether the 98 additions are all real; none of the 98 was read against the PDFs.
 
+## Docling against the prose path (2026-11-28)
+
+The question: can `convert_docling.py` alone take over the prose path
+(`convert_manual.py --shape prose`, then `enrich_chunks.py`) under the rule a
+new converter is held to, `check_corpus.py --strict` passes and search does not
+regress? Five prose manuals, 2,274 pages: `edt-gd-2025-2` (348), `tshell-ijtag-user-2026-2`
+(286), `tessent-diagnosis-user-2025-2` (586), `dcug-v-2023-12` (896),
+`smsug-y-2026-03-sp2` (158). `pick_extractor.py` calls all five prose. Prose
+only: Docling's headings managed 16 to 62% entity attribution on references
+(`references/extractor-benchmark.md`), so no reference manual was converted.
+Everything ran in a scratch copy of the two production collections
+(copied whole: 31,951 and 29,315 files, byte counts equal to the source);
+production was only read. An index built from the copy scores like
+production's on the 146 questions, with 0 rank changes, so the copy is
+faithful. Each arm reconverted the five current editions in its own copy of
+that, with the title, slug, version and `doc_id` of production's manifest, and
+`extract_figures.py` and `ocr_figures.py` after. Questions on these manuals:
+19 whose answer names a file (remapped to the new chunks by
+`remap_answers.py`, all 19 1:1 for the `convert_manual.py` arm) and 9 that quote
+the text; the quote answers that no longer match the new text were dropped in
+the Docling arms (5 in each), as `eval_search.py` refuses them.
+
+Production's five conversions have no page numbers, so production as it is cannot
+pass `--strict` (WARN `no-pages` on all five, plus `furniture` on 142 chunks of
+the IJTAG manual): the like-for-like arm is C, the current prose path run fresh.
+
+| arm | `--strict` ok (of 5) | chunks | hit@1 | hit@3 | hit@5 | MRR |
+|---|---|---|---|---|---|---|
+| production as it is | 0 (WARN on all five) | 1,443 | 74% (108) | 90% (131) | 93% (136) | 0.820 |
+| C: `convert_manual.py --shape prose` + `enrich_chunks.py` | 5 | 712 | 75% (110) | 90% (131) | 93% (136) | 0.825 |
+| A: `convert_docling.py`, default `--max-chars` (9,000) | 2 | 461 | 73% (107) | 88% (129) | 92% (134) | 0.813 |
+| B: `convert_docling.py`, `--max-chars` set per manual to production's median chunk size | 2 | 2,004 | 69% (99) | 85% (122) | 90% (130) | 0.777 |
+
+146 questions, the whole index each time (34 documents). B is scored on 144:
+`remap_answers.py` could not place 9 of its file answers (the old section is cut
+across three or more small ones), they were dropped rather than guessed, and
+f08 and f17 were left with no answer; on those 144 production scores 74 / 90 /
+93, MRR 0.818. Against production C
+moves two questions (f01 2 to 1, f09 from a miss to 7), both in
+`edt-gd-2025-2`.
+
+`--strict` in A and B. `tshell-ijtag-user-2026-2` and `dcug-v-2023-12` pass.
+`edt-gd-2025-2` and `tessent-diagnosis-user-2025-2` warn `breadcrumb-file-mismatch`
+and `furniture`: Tessent's bookmark titles hold a U+2028 line separator (the
+defect of test 11f), `convert_docling.py` wrote it into the breadcrumb, and the
+count of chunks with it equals the count of findings exactly (A 56 and 87; B 645
+and 452). `outline()` in `_common.py` now collapses it for both converters. With it,
+`convert_docling.py` at its default size reconverted both manuals (219 s and
+344 s) and `check_corpus.py --strict` exits 0: both ok, 0 warnings, breadcrumbs
+100%, no U+2028 in either document. That run did not extract figures.
+`smsug-y-2026-03-sp2` warns `content-gap` (A 1, B 4): Docling does not write the
+text drawn inside a figure (the labels in its Figure 16) or the running header
+and footer, which the sampled pages' words count against it.
+
+**The noise floor.** q113, a memory-BIST question in a manual no arm converted,
+went from rank 3 to 2 in A and in B, with nothing in its documents changed:
+adding or resizing chunks of five manuals shifts BM25 statistics for the whole
+index (the ten older editions did the same, 8 of 146 questions moved). In C it
+did not move. One or two rank changes are not evidence about a converter. On the
+17 questions on the five manuals that every arm could score, hit@1 is 71% for
+production, 71% for A, 35% for B and 76% for C (MRR 0.794, 0.773, 0.492, 0.832);
+17 questions are few, and B's drop is as much chunk size as converter, since a
+question's answer was written as a phrase from a small section and B cuts the
+text at production's size where A cuts it far coarser.
+
+**Text fidelity.** Counts over the five manuals, from the section files:
+
+| | production | C | A (B has the same counts) |
+|---|---|---|---|
+| pipe-table rows | 5,176 | 5,176 | 48 |
+| inline `code` spans | 7,486 | 7,486 | 10 |
+| bold or italic spans | 8,962 | 8,845 | 98 |
+| characters | 4,134,325 | 4,046,085 | 3,893,315 |
+| `<!-- formula-not-decoded -->` | 0 | 0 | 7 |
+
+C is 2.1% under production, which is mostly the page footer lines
+`enrich_chunks.py` removes ("3-49 Software Version 2026.2": 3 lines left in the
+IJTAG manual, 262 in production). A is 5.8% under (B has more chunks, so more
+breadcrumb lines, and a count of its own): a table becomes `parameter,
+Description = ...` sentences with the grid gone, a listing of several lines
+becomes one line, and commands and parameters lose their backticks. Every
+heading is `###` in Docling's text, and a merged chunk is named for its first
+piece. How much of the 5.8% is markup, furniture and figure labels was not
+separated.
+
+**Breadcrumbs.** The failure the Docling fix addressed (a later chunk taking
+the title as its own heading) does not occur: 0 of 456 later chunks in A and 0 of
+1,999 in B have the title as their heading (production 3 of 1,438; C 0 of 707).
+The share of chunks `convert_docling.py` marks `anchored` rather than `page` is
+5 to 16% per manual in A and 20 to 45% in B, so it depends on chunk size and is
+not a constant of the converter. Chunks with an ancestor beyond the title: C
+57, 44, 72, 57 and 32% against production's 50, 40, 77, 64 and 71%, a thinner
+breadcrumb on `smsug-y-2026-03-sp2` (the Docling arms give 41% and 71%); whether
+the ancestors are right beyond the checker's TOC test was not compared.
+Figures with no section: production 54 of 627, A 2, B 12, C 1.
+
+**Time**, one manual at a time with nothing else heavy running. Docling:
+2,405 s for the five (1.06 s a page) at the default size, 2,339 s at the matched
+size; `convert_manual.py`: 1,499 s (0.66 s a page). The pilot above measured 0.65
+to 0.57 s a page for Docling and 0.27 to 0.23 for the light path; why both are
+slower here (machine load is the guess) was not investigated. Figures took 1,012
+and 1,023 s in the two Docling arms.
+
+**Caveats.** Five manuals and the 19 questions on them (28 with the quote-form
+ones): one question is 0.7 points of hit@1 on the whole 146 and 6 on the 17 scorable
+in every arm, so the whole-corpus differences between production, C and A are one to
+three questions. No reference manual was converted. No answer-quality run
+(`eval_answers.py`) was made, so nothing here says which text an agent answers
+better from. The Docling arms never ran with the U+2028 fix: it was made after
+the measurement, and only a strict check of two manuals was run with it (above);
+Docling with the fix was not scored on search. C's chunks are not at production's size either (medians 5.9 to
+7.1 KB against 1.1 to 6.2 KB), so a hit-rate difference between C and
+production is not a chunk-size-free one. The raw outputs (the four copies, the
+indexes, every `eval_search.py` and `check_corpus.py` result, the
+scripts that drove it) are on the user's machine under
+`H:\Playground\bakeoff-docling\`, outside the repo, and are not committed;
+its `REPORT.md` has every table above and more.
+
 ## Caveats
 
 - Small: 76 questions, 57 text and 19 figure, so one question moves a text
