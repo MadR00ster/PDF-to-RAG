@@ -70,8 +70,11 @@ settled by the planner under the user's standing instruction.
   unattached, check status); pending work (`new_docs/`, `superseded.json`
   entries not converted, PDFs no document accounts for, by the rules of
   `editions.py` and `check_corpus.py`); the index from its `meta` table and
-  `documents` table, **stale** when a manifest is newer than the index file or
-  a document is on disk and not in the index or the reverse; health, which is
+  `documents` table, **stale** by `editions.changes_since_index`, the comparison
+  `update_corpus.py` converts by (each document's `manifest.json` and
+  `figures.json` and each collection's `current_versions.json`, by content, from
+  the index's `sources` table; test 62n), or when a document is on disk and not
+  in the index or the reverse; health, which is
   `check_corpus.py`'s findings by type and per document (`--no-pdf` unless
   `--pdf`). The checker is run as a subprocess with `--json` to a temp file: it
   has only a command line, and must import nothing from `scripts/`.
@@ -200,7 +203,7 @@ settled by the planner under the user's standing instruction.
   56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
-  62–62m `corpus_status.py`, STATUS.md and the `code_commit` meta key.
+  62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
@@ -270,10 +273,6 @@ measured.
 ### Known issues
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
-
-- `STATUS.md`'s staleness looks only at manifests, not `figures.json` or
-  `current_versions.json`; `update_corpus.py`'s `sources` comparison is the
-  exact one.
 
 - Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
   database` lines: a test (or the code it drives) opens a SQLite connection and

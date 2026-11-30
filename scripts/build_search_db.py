@@ -368,9 +368,10 @@ def load_figures(doc_dir: Path) -> list[dict]:
 
 
 # The files in each document's folder that an index depends on besides the
-# sections. update_corpus.py reads this list to tell which documents an index
-# does not hold as they are on disk.
-DOCUMENT_SOURCES = ("manifest.json", "figures.json")
+# sections; the list is editions.DOCUMENT_SOURCES, which reads the record
+# below back (update_corpus.py and corpus_status.py tell by it what an index
+# does not hold as it is on disk).
+DOCUMENT_SOURCES = editions.DOCUMENT_SOURCES
 
 
 def record_sources(db: sqlite3.Connection, root: Path, documents: list) -> None:

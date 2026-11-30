@@ -205,13 +205,14 @@ def gather(root: Path, report: dict | None) -> list[dict]:
     return out
 
 
-def compare_index(root: Path, info: dict, db: Path, collections: list[dict]) -> list[str]:
-    """Why the index is stale, as lines; empty when it is not."""
+def compare_index(root: Path, info: dict, db: Path, collections: list[dict], db_label: str = INDEX_NAME) -> list[str]:
+    """Why the index is stale, as lines; empty when it is not.
+
+    Whether a document, a figures.json or a current_versions.json differs from
+    what the index was built from is update_corpus.py's own comparison,
+    editions.changes_since_index: by content, from the record the index keeps,
+    so a file only touched is not a change and a changed figures.json is."""
     why = []
-    newer = sorted(f"{c['name']}/{r['slug']}" for c in collections for r in c["rows"]
-                   if (c["path"] / "docs" / r["slug"] / "manifest.json").stat().st_mtime_ns > db.stat().st_mtime_ns)
-    if newer:
-        why.append("a manifest is newer than the index: " + listed(newer))
     on_disk = {(index_collection_name(root, c["path"]), r["slug"]): f"{c['name']}/{r['slug']}"
                for c in collections for r in c["rows"]}
     held = info["documents"]
@@ -221,6 +222,16 @@ def compare_index(root: Path, info: dict, db: Path, collections: list[dict]) -> 
     gone = sorted(f"{root.name if coll == '.' else coll}/{slug}" for coll, slug in held if (coll, slug) not in on_disk)
     if gone:
         why.append("in the index, no longer on disk: " + listed(gone))
+    try:
+        changed, other = editions.changes_since_index(root, [c["path"] for c in collections], db)
+    except ValueError:
+        return why + ["none of the files the index was built from is under the corpus: it is the index of another folder"]
+    # A document the index lacks is already named above; here, those it holds differently.
+    names = sorted(f"{coll.name}/{slug}" for coll, slugs in changed.items() for slug in slugs
+                   if f"{coll.name}/{slug}" not in missing)
+    if names:
+        why.append("changed since the index was built (manifest or figures.json): " + listed(names))
+    why += [line.replace(db.name, db_label) for line in other]
     return why
 
 
@@ -417,7 +428,7 @@ def main() -> int:
     report, why = run_checker(root, args.pdf) if known else (None, "no document has been converted yet")
     collections = gather(root, report)
     index = read_index(db) if db.is_file() else None
-    stale = compare_index(root, index, db, collections) if index and "error" not in index else []
+    stale = compare_index(root, index, db, collections, index_label(root, db)) if index and "error" not in index else []
     when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     text = scrub(render(root, collections, report, why, index, stale, evaluation, args.pdf, when, scripts_commit() or "unknown",
                         index_label(root, db)), root)

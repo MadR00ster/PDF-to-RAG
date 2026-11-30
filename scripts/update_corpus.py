@@ -75,13 +75,11 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import importlib.util
 import io
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -457,72 +455,6 @@ def plan_intake(collections: list[Path], decisions: dict, prose_converter: str |
 
 
 # ------------------------------------------------------------- the index
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def recorded_sources(db: Path) -> dict[str, str] | None:
-    """{path: sha256} of every file the index at `db` was built from, or None
-    where there is no index or it keeps no such record."""
-    if not db.is_file():
-        return None
-    try:
-        con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
-        try:
-            return dict(con.execute("SELECT path, sha256 FROM sources").fetchall())
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return None
-
-
-def changes_since_index(root: Path, collections: list[Path], db: Path) -> tuple[dict[Path, list[str]], list[str]]:
-    """({collection: [slug, ...]} of the documents the index does not hold as
-    they are on disk, [what else has changed that it was built from]).
-
-    The same record the server reads to say an index is stale: each of a
-    document's build_search_db.DOCUMENT_SOURCES and each collection's
-    current_versions.json, by content. With no
-    index every document is new to it; with an index that keeps no record,
-    none can be told apart, and it is rebuilt."""
-    recorded = recorded_sources(db)
-    changed: dict[Path, list[str]] = {}
-    if recorded is None:
-        if db.is_file():
-            return {}, [f"{db.name} keeps no record of what it was built from"]
-        for coll in collections:
-            slugs = [d.name for d in editions.document_dirs(coll / "docs")]
-            if slugs:
-                changed[coll] = slugs
-        return changed, []
-    if recorded and not any((root / rel).is_file() for rel in recorded):
-        raise ValueError(f"none of the files {db} was built from is under {root}: it is the index of "
-                         "another folder. Pass the corpus root it was built from, or --db for this one")
-    seen, other = set(), []
-    for coll in collections:
-        for doc_dir in editions.document_dirs(coll / "docs"):
-            for name in build_search_db.DOCUMENT_SOURCES:
-                path = doc_dir / name
-                if not path.is_file():
-                    continue
-                rel = path.relative_to(root).as_posix()
-                seen.add(rel)
-                if recorded.get(rel) != sha256(path) and doc_dir.name not in changed.get(coll, []):
-                    changed.setdefault(coll, []).append(doc_dir.name)
-        pins = coll / editions.PINS_FILE
-        if pins.is_file() and pins.relative_to(root).as_posix() not in recorded:
-            other.append(f"{pins.relative_to(root).as_posix()} is new")
-    for rel, digest in sorted(recorded.items()):
-        if rel in seen:
-            continue
-        path = root / rel
-        if not path.is_file():
-            other.append(f"{rel} is gone")
-        elif sha256(path) != digest:
-            other.append(f"{rel} has changed")
-    return changed, other
-
 
 def candidate_path(db: Path) -> Path:
     return db.with_name(f"{db.stem}.candidate{db.suffix}")
@@ -940,7 +872,7 @@ def main() -> int:
     rep = Report(root, db)
     rep.intakes, unused = plan_intake(collections, decisions, args.prose_converter, docling)
     try:
-        changed, other = changes_since_index(root, collections, db)
+        changed, other = editions.changes_since_index(root, collections, db)
     except ValueError as exc:
         print(exc, file=sys.stderr)
         return 1

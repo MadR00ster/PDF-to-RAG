@@ -118,13 +118,18 @@ class StatusTest(unittest.TestCase):
         root = self.corpus("t62b")
         self.assertIn("- State: up to date", self.status(root))
 
-        # A manifest touched after the build.
-        later = time.time() + 60
+        # A manifest that differs from the one the index was built from. Only
+        # touching it is no change: the comparison is by content, as update_corpus.py's.
         manifest = root / "docs" / "prose" / "manifest.json"
+        later = time.time() + 60
         os.utime(manifest, (later, later))
+        self.assertIn("- State: up to date", self.status(root), "a touched manifest was called a change")
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["title"] = data["title"] + " (second printing)"
+        manifest.write_text(json.dumps(data, indent=2), encoding="utf-8")
         text = self.status(root)
         self.assertIn("- State: **STALE**", text)
-        self.assertIn(f"a manifest is newer than the index: {root.name}/prose", text)
+        self.assertIn(f"changed since the index was built (manifest or figures.json): {root.name}/prose", text)
         self.assertIn("Index: **STALE**", text)
 
         # A document on disk the index does not hold, and one it holds that is gone.
@@ -398,6 +403,44 @@ class StatusTest(unittest.TestCase):
 
         # A corpus whose root is its one collection is fine.
         self.assertTrue((self.status(self.corpus("t62k-ok")) or "").startswith("# Corpus status:"))
+
+    def test_62n_staleness_is_update_corpus_comparison_figures_and_pins_included(self):
+        """The page says an index is stale by the same function update_corpus.py
+        converts by (editions.changes_since_index): a figures.json or a
+        current_versions.json that differs from the one the index was built from
+        counts, where a look at manifests alone saw nothing."""
+        root = WS.fresh(WS.fig_corpus(), "t62n")
+        r = run("build_search_db.py", str(root), "--no-status")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        figures = root / "docs" / "figs" / "figures.json"
+        self.assertTrue(figures.is_file())
+        self.assertIn("- State: up to date", self.status(root))
+
+        data = json.loads(figures.read_text(encoding="utf-8"))
+        data["figures"][0]["caption"] = "A caption written after the index was built"
+        figures.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        text = self.status(root)
+        self.assertIn("- State: **STALE**", text)
+        self.assertIn(f"changed since the index was built (manifest or figures.json): {root.name}/figs", text)
+        # update_corpus.py agrees: it names the same document as out of the index.
+        r = run("update_corpus.py", str(root), "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("not in the index as they are on disk", r.stdout)
+        self.assertIn("figs", r.stdout)
+
+        # A pin added after the build, and one changed.
+        root = WS.fresh(WS.fig_corpus(), "t62n-pins")
+        r = run("build_search_db.py", str(root), "--no-status")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (root / "current_versions.json").write_text("{}", encoding="utf-8")
+        text = self.status(root)
+        self.assertIn("- State: **STALE**", text)
+        self.assertIn("  - current_versions.json is new", text)
+        r = run("build_search_db.py", str(root), "--no-status")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("- State: up to date", self.status(root))
+        (root / "current_versions.json").write_text('{"figs": "1"}', encoding="utf-8")
+        self.assertIn("  - current_versions.json has changed", self.status(root))
 
     def test_62m_the_page_describes_the_index_that_was_served_or_built(self):
         # An index --out put inside the corpus, served by the .vscode config the build writes.
