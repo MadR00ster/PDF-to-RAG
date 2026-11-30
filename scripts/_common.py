@@ -15,7 +15,9 @@ results. Merge them only after re-measuring both.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
+from pathlib import Path
 
 # The separator of a chunk's breadcrumb: a single right-pointing angle quote.
 # check_corpus.py keeps its own copy, as it imports nothing from the scripts;
@@ -122,6 +124,17 @@ def outline(doc) -> list:
     vendor's manuals), which `str.splitlines` and every reader built on it takes
     for a line break: a breadcrumb made from it then ends its first line early."""
     return [[lvl, " ".join(title.split()), page] for lvl, title, page in doc.get_toc()]
+
+
+def scripts_commit() -> str:
+    """The short git commit of the checkout these scripts are in, or "" where
+    there is none (a copy without .git) or git is not installed."""
+    try:
+        r = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "--short", "HEAD"],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
 
 
 def utf8_console() -> None:
