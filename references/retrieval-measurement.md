@@ -958,48 +958,56 @@ named, none fixed here except the first):
 
 Two changes to the converters (`find_heading` in `convert_manual.py`; page
 labels and running headers in `enrich_chunks.py`), measured on copies in
-`H:\Playground\known-issues-scratch` (the corpus was only read). Tools:
-pymupdf4llm 1.28.2 (the editions above were converted with 1.28.0).
+`H:\Playground\known-issues-scratch` (the corpus was only read). Both editions
+were reconverted there with the final code, `convert_manual.py --shape
+reference --replace`, as their manifests record, run at the same time:
+7,740 s (2022.4) and 7,778 s (2025.2). Tools: pymupdf4llm 1.28.2 (the
+editions above were converted with 1.28.0, and patched for U+2028 afterwards).
 
-*The full 2022.4 reference, reconverted* with the heading fix and the page-label
-fix (not the running-header fix, which was written after this run started):
-5,620 s with the machine busy with test suites. `check_corpus.py --strict`: the
-FAIL `entity-contradicts-pages x3` is gone (0 failing checks); warnings were
-`entity-heading-mismatch x1` and are x2 (below).
+| | 2022.4 before | 2022.4 after | 2025.2 before | 2025.2 after |
+|---|---|---|---|---|
+| `check_corpus.py --strict` | 1 FAIL, 1 WARN | **0 FAIL**, 2 WARN | 0 FAIL, 4 WARN | 0 FAIL, 4 WARN |
+| chunks | 2,115 | 2,108 | 2,227 | 2,205 |
+| distinct entries owning a chunk | 1,250 | 1,250 | 1,295 | 1,296 |
+| chunks owned by an entry | 1,914 | 1,909 | 2,061 | 2,039 |
+| `<mark>NNNN</mark>` page-label lines | 5,107 | 0 | 0 | 0 |
+| "Command Dictionary (...) name" header lines | 2,985 | 0 | 3,092 | 0 |
+| `full.md` characters | 10,138,066 | 9,795,573 | 10,320,597 | 10,091,422 |
 
-| | before | after |
-|---|---|---|
-| chunks | 2,115 | 2,126 |
-| distinct entries owning a chunk | 1,250 | 1,250 |
-| chunks owned by an entry | 1,914 | 1,927 |
-| `<mark>NNNN</mark>` page-label lines (chunks) | 5,107 (1,955) | 0 |
-| `full.md` characters | 10,138,066 | 10,016,596 |
+The FAIL `entity-contradicts-pages x3` of 2022.4 is gone. Warnings: 2022.4 has
+`entity-heading-mismatch` x2 (was x1: `report_patterns`, a bold example line
+inside `set_pattern_filtering`, is now the heading of its chunk, the page
+label that used to be it being gone; the owner is right). 2025.2 has
+`entity-heading-mismatch` x3 (was x4) and a new `entity-rarely-named`: 88% of
+its owned chunks name their entry, where the running headers, which carried the
+next command's name into the chunk, had held it at 90%.
 
-The new warning is `report_patterns`, a bold example line inside
-`set_pattern_filtering`, now the heading of its chunk because the page label
-that used to be that chunk's heading is gone: the same shape as the four in
-2025.2, and the owner is right (its pages are the entry's).
+**What the rule took out.** It is not only "Command Dictionary": a bookmark's
+title followed by one changing word is the running header of every chapter that
+has one. Of the lines it removed from the per-entry comparison, besides
+"Command Dictionary (...) name" (1,389 and 1,345 in the two editions): 1,635
+"Configuration-Based Specification X", 423 "Design Rule Checking X", 88 "Data
+Models X", 68 "Parameter File Format and Keywords X", 14 "Instrument
+Connectivity Language (ICL) X", each with a different X on each page.
 
-*`compare_versions` per entry, 2022.4 against 2025.2* (every entry in both, lines
-in one edition and not the other, as the tool counts them; 2025.2 as it was
-converted, so its running headers are still there): lines only in 2022.4,
-30,332 before and 25,382 after. Of the 5,040 that went, 4,791 are page labels
-and 249 are the text of the R rules, which now belongs to the R rules entry and
-shows there. 10 drawn at random: nine page labels (`**<mark>4560</mark>**` in
-`patternsspecification`, `**<mark>1622</mark>**` in `register_drc`, ...) and one
-line of the R rules text (`###### **R10**`) that had been under "Procedure
-Rules (P Rules)".
+*`compare_versions` per entry, 2022.4 against 2025.2*: 1,213 entries in both,
+1,183 with differences (1,195 before). Lines only in 2022.4: 30,332 before,
+23,085 after (7,337 gone: 4,791 page labels, 1,389 "Command Dictionary"
+headers, 1,157 other headers or text that moved from the P rules entry to the
+R rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
+1,345 "Command Dictionary" headers, 1,498 other headers). Ten drawn at random
+from each side: 2022.4, five page labels (`**<mark>4956</mark>**` in
+`toresetport`, ...), three "Command Dictionary (S) set_module_matching_options"
+and two "Configuration-Based Specification LoadBoardInfo"; 2025.2, six
+"Command Dictionary (...)" headers, two "Design Rule Checking DFT_C12" and two
+"Configuration-Based Specification OCC". All furniture. What is left is real
+difference between the releases.
 
-*The running header* ("Command Dictionary (Ra-Report_i) register_drc") was
-checked on 121-page excerpts of the real PDFs, pages 1540 to 1660 of each
-edition, converted with `main` and with the branch: lines of that shape 121 to 0
-in 2022.4 and 121 to 0 in 2025.2; entries owning chunks unchanged (2025.2: 19 and
-19). Pages 3440 to 3560 of 2022.4 (the P and R rules): `--strict` FAIL
-`entity-contradicts-pages x3` with `main`, clean with the branch.
-
-Not done: the full 2025.2 reconversion, and the full 2022.4 one with the
-running-header fix; each took over 90 minutes, and both together were over the
-2 hours allowed.
+The same on 121-page excerpts of the real PDFs (pages 1540 to 1660 of each
+edition, 3440 to 3560 of 2022.4 for the P and R rules), `main` against the
+branch: header lines 121 to 0 in both editions; the P and R rules excerpt
+fails `--strict` with `main` (`entity-contradicts-pages` x3) and is clean with
+the branch.
 
 ### Search: the current editions moved
 
