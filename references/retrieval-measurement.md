@@ -954,6 +954,102 @@ named, none fixed here except the first):
   2026.2", has a number and was caught). It leaks the *next* command's name into
   an entry whenever the next command starts on the same page.
 
+### What fixing the garbled heading and the furniture did (2026-11-30)
+
+Two changes to the converters (`find_heading` in `convert_manual.py`; page
+labels and running headers in `enrich_chunks.py`), measured on copies in
+`H:\Playground\known-issues-scratch` (the corpus was only read). Both editions
+were reconverted there with the final code, `convert_manual.py --shape
+reference --replace`, as their manifests record, run at the same time:
+7,740 s (2022.4) and 7,778 s (2025.2). Tools: pymupdf4llm 1.28.2 (the
+editions above were converted with 1.28.0, and patched for U+2028 afterwards).
+
+| | 2022.4 before | 2022.4 after | 2025.2 before | 2025.2 after |
+|---|---|---|---|---|
+| `check_corpus.py --strict` | 1 FAIL, 1 WARN | **0 FAIL**, 2 WARN | 0 FAIL, 4 WARN | 0 FAIL, 4 WARN |
+| chunks | 2,115 | 2,108 | 2,227 | 2,205 |
+| distinct entries owning a chunk | 1,250 | 1,250 | 1,295 | 1,296 |
+| chunks owned by an entry | 1,914 | 1,909 | 2,061 | 2,039 |
+| `<mark>NNNN</mark>` page-label lines | 5,107 | 0 | 0 | 0 |
+| "Command Dictionary (...) name" header lines | 2,985 | 0 | 3,092 | 0 |
+| `full.md` characters | 10,138,066 | 9,795,573 | 10,320,597 | 10,091,422 |
+
+The FAIL `entity-contradicts-pages x3` of 2022.4 is gone. Warnings: 2022.4 has
+`entity-heading-mismatch` x2 (was x1: `report_patterns`, a bold example line
+inside `set_pattern_filtering`, is now the heading of its chunk, the page
+label that used to be it being gone; the owner is right). 2025.2 has
+`entity-heading-mismatch` x3 (was x4) and a new `entity-rarely-named`: 88% of
+its owned chunks name their entry, where the running headers, which carried the
+next command's name into the chunk, had held it at 90%.
+
+**What the rule took out.** It is not only "Command Dictionary": a bookmark's
+title followed by one changing word is the running header of every chapter that
+has one. Of the lines it removed from the per-entry comparison, besides
+"Command Dictionary (...) name" (1,389 and 1,345 in the two editions): 1,635
+"Configuration-Based Specification X", 423 "Design Rule Checking X", 88 "Data
+Models X", 68 "Parameter File Format and Keywords X", 14 "Instrument
+Connectivity Language (ICL) X", each with a different X on each page.
+
+*`compare_versions` per entry, 2022.4 against 2025.2*: 1,213 entries in both,
+1,183 with differences (1,195 before). Lines only in 2022.4: 30,332 before,
+23,085 after (7,337 gone: 4,791 page labels, 1,389 "Command Dictionary"
+headers, 1,157 other headers or text that moved from the P rules entry to the
+R rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
+1,345 "Command Dictionary" headers, 1,498 other headers). Ten drawn at random
+from each side: 2022.4, six page labels (`**<mark>4956</mark>**` in
+`toresetport`, ...), two "Command Dictionary (S) set_module_matching_options"
+and two "Configuration-Based Specification LoadBoardInfo"; 2025.2, six
+"Command Dictionary (...)" headers, two "Design Rule Checking DFT_C12" and two
+"Configuration-Based Specification OCC". All furniture. What is left is real
+difference between the releases.
+
+The same on 121-page excerpts of the real PDFs (pages 1540 to 1660 of each
+edition, 3440 to 3560 of 2022.4 for the P and R rules), `main` against the
+branch: header lines 121 to 0 in both editions; the P and R rules excerpt
+fails `--strict` with `main` (`entity-contradicts-pages` x3) and is clean with
+the branch.
+
+### The furniture changes against search, on the production copy (2026-12-01)
+
+The running-header rule works on every document, not only the two editions
+above, so it was run over the whole production copy (34 documents, 26,491
+chunks; `bakeoff-docling\corpus` copied twice into the scratch folder, nothing
+written to it). A: `main`'s `enrich_chunks.py`; B: the branch's; each run over
+every document, the rest of the code the same (both indexes built with the
+branch's `build_search_db.py`). `main`'s enrich is a no-op on `vcs` (the 446
+chunks come out byte for byte as they went in) but not on the others (it
+changes 4,552 chunks of the copy), so A is the baseline, not the copy itself.
+
+Seven documents differ between A and B, 1,354 lines stripped in all:
+
+| document | chunks changed | lines stripped | kind (sample) |
+|---|---|---|---|
+| etassemblereference-2021-2 | 356 of 518 | 700 | `**<mark>354</mark>**`, "Cell Library File **Usage**" |
+| tessentmbist-useref-2025-2 | 136 of 549 | 219 | "Reference for Algorithm Wrapper Contents **MicroProgram**" |
+| tshell-ijtag-user-2022-4 (older edition) | 72 of 75 | 211 | `**<mark>191</mark>**` |
+| tessent-diagnosis-user-2025-2 | 70 of 396 | 93 | "Tessent Diagnosis Server add_analyzer" |
+| tshell-siliconinsight-2025-2 | 63 of 335 | 84 | "Custom Test Flows evaluate_instrument_callback" |
+| tsi-usage-ref-2025-2 | 28 of 231 | 28 | "Setting Up Tessent SiliconInsight ATE **ETA_PINMAP_FILE**" |
+| vcs | 12 of 446 | 19 | "Support for VHDL 2002, 2008 and 2019 24-62" |
+
+Every sample of five per document (35 lines) is a page header or a page label.
+`vcs`'s are "chapter title, page label" footers (the rule reads the label as
+the changing last word).
+
+`eval_search.py` on `H:\Playground\eval\questions.jsonl` (146 questions),
+A against B:
+
+| | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|
+| A (`main`) | 73% | 90% | 93% | 94% | 0.817 |
+| B (branch) | 74% | 89% | 93% | 94% | 0.820 |
+
+Two questions moved, one rank each: f02 (the SynchronizerCell, in
+`etassemblereference-2021-2`) 2 to 1; q05 (the physical package pin, answered in
+`bsdxg-q-2019-12`, which the change did not touch) 3 to 4, which is the shift in
+the collection's statistics and the one hit@3 lost. No hit@5 was lost. The
+acceptance rule was no hit@5 loss and at most two one-rank moves either way.
+
 ### Search: the current editions moved
 
 `eval_search.py --compare` of the Part 1 index against the index with the ten

@@ -485,6 +485,155 @@ class ConverterTest(unittest.TestCase):
         self.assertEqual(len(("*" + crumb + "*").splitlines()), 1, "the breadcrumb ended its first line early")
         pdf.close()
 
+    def test_11h_a_heading_the_text_layer_garbled_still_starts_its_entry(self):
+        """tshell-ref 2022.4 writes the heading of "Core Mapping for ATPG and
+        Scan Pattern Retargeting Rules (R Rules)" with letters dropped, so no
+        line was the title, and the first line that was came ten pages on (the
+        running header, alone on a line from then on): the entry before it kept
+        three chunks that were not its own. A heading is looked for on its
+        bookmark's page, by its words and then by nearly its words, before any
+        later page is looked at, and a wrong one is never taken."""
+        cm = load_script("convert_manual")
+        title = "Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)"
+        # The page as pymupdf4llm gave it (lines copied from tshell_ref_2022_4.pdf, page 3514).
+        page = ("Design Rule Checking **Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)** \n\n"
+                "#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** **<u>g g ( )</u>** \n\n"
+                "Prior to performing core mapping for ATPG and scan pattern retargeting, check the rules. \n")
+        garbled = page.index("####")
+        self.assertEqual(cm.find_heading(page, 0, len(page), title, set()), garbled)
+        # Exactly the title wins over a line that is only like it.
+        exact = page + f"\n## **{title}**\n"
+        self.assertEqual(cm.find_heading(exact, 0, len(exact), title, set()), exact.index(f"\n## **{title}") + 1)
+        # The running header holds the title and more: it is not the heading.
+        header_only = page.replace(page[garbled:page.index("Prior to")], "")
+        self.assertIsNone(cm.find_heading(header_only, 0, len(header_only), title, set()))
+        # A line that is another bookmark's exact title is never this one's, however alike.
+        edt = "set_edt_options"
+        other = "## **set_edt_option**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(other, 0, len(other), edt, {cm.heading_key("set_edt_option")}))
+        self.assertEqual(cm.find_heading(other, 0, len(other), edt, set()), 0, "the test's near miss is not near")
+        # Short titles are exact or nothing: R1 and R2 are entries of their own.
+        r1 = "###### **R1**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(r1, 0, len(r1), "R2", set()))
+        # Two different lines equally near: no owner is guessed.
+        twice = ("#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** \n\nx \n\n"
+                 "#### **Core Mapping for ATPG and Scan Pattern Retarg etin Rules R Rules** \n")
+        self.assertIsNone(cm.find_heading(twice, 0, len(twice), title, set()))
+
+    def test_11i_the_entry_after_a_garbled_heading_owns_its_own_pages(self):
+        """The same, through the reference converter. Page 3 is where the
+        R Rules bookmark points, its heading garbled; page 4 sets the title
+        in bold on a line of its own, the shape that used to be taken for it."""
+        doc = pymupdf.open()
+        toc = [[1, "Design Rules", 1], [2, "Procedure Rules (P Rules)", 1],
+               [2, "Core Mapping for Scan Retargeting Rules (R Rules)", 3]]
+
+        def page_of(heading: str, body: list[str], header: str | None = None, bold_title: bool = False):
+            pg = doc.new_page()
+            pg.insert_text((72, 40), header or "Design Rule Checking", fontsize=8)
+            y = 72
+            if heading:
+                pg.insert_text((72, y), heading, fontsize=20)
+                y += 36
+            if bold_title:
+                pg.insert_text((72, y), "Core Mapping for Scan Retargeting Rules (R Rules)", fontsize=11, fontname="hebo")
+                y += 24
+            for line in body:
+                pg.insert_text((72, y), line, fontsize=11)
+                y += 18
+        page_of("Design Rules", ["This chapter lists the design rules of the flow."])
+        page_of("", ["P1 checks that every procedure is defined before it is called.", "marker-p1-last."])
+        page_of("Core Mapping for Scan Retar etin Rules R Rules",
+                ["R1 checks that core mapping is done before retargeting.", "marker-r1-first."],
+                header="Design Rule Checking Core Mapping for Scan Retargeting Rules (R Rules)")
+        page_of("", ["R2 checks the pin mapping of the core.", "marker-r2-later."], bold_title=True)
+        doc.set_toc(toc)
+        coll = self.tmp / "GarbledHeading"
+        (coll / "docs").mkdir(parents=True)
+        pdf = coll / "rules.pdf"
+        doc.save(str(pdf))
+        doc.close()
+        r = run("rebuild_reference.py", str(pdf), "--title", "Rules Manual", "--slug", "rules", "--command-level", "2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        m = self.manifest_of(coll, "rules")
+        owner = {}
+        for sec in m["sections"]:
+            body = (coll / "docs" / "rules" / sec["file"]).read_text(encoding="utf-8")
+            for marker in ("marker-p1-last", "marker-r1-first", "marker-r2-later"):
+                if marker in body:
+                    owner[marker] = sec["command"]
+        self.assertEqual(owner, {"marker-p1-last": "Procedure Rules (P Rules)",
+                                 "marker-r1-first": "Core Mapping for Scan Retargeting Rules (R Rules)",
+                                 "marker-r2-later": "Core Mapping for Scan Retargeting Rules (R Rules)"})
+
+    def test_11j_a_page_label_in_a_highlight_tag_is_furniture_like_a_bare_one(self):
+        """Older Tessent editions set the page number as `**<mark>3654</mark>**`
+        under a running title in a highlight tag. A bare number beside furniture
+        was always dropped; this one was not, so it opened a chunk of its own in
+        1,991 of tshell-ref 2022.4's 2,115 chunks and `compare_versions` showed
+        it as a difference from the edition that has no such line."""
+        ec = load_script("enrich_chunks")
+        title = "Tessent Shell Reference Manual"
+        footer = ["<mark>Tessent™ Shell Reference Manual, v2022.4</mark> ", "",
+                  "**<mark>{n}</mark>** ", "",
+                  "Note - Viewing PDF files within a web browser causes some links not to function. "
+                  "Use HTML for full navigation. ", ""]            # lines copied from tshell_ref_2022_4.pdf, page 1600
+        pages = [f"Body of page {n} says something of its own.\n\n" + "\n".join(footer).format(n=1600 + n)
+                 for n in range(6)]
+        furniture = ec.detect_furniture(pages, title)
+        self.assertIn("<mark>Tessent™ Shell Reference Manual, v2022.4</mark>", furniture)
+        for n, page in enumerate(pages):
+            kept, dropped = ec.strip_furniture(page, furniture)
+            self.assertNotIn(f"<mark>{1600 + n}</mark>", kept, "the page label was left in")
+            self.assertNotIn("Reference Manual, v2022.4", kept)
+            self.assertIn(f"Body of page {n} says something of its own.", kept)
+            self.assertEqual(dropped, 2)
+        # A number in a tag that is not beside furniture is content: nothing says it is a label.
+        alone = "A table of limits follows.\n\n**<mark>4096</mark>** \n\nThe limit is per instance.\n"
+        self.assertEqual(ec.strip_furniture(alone, furniture)[1], 0)
+        self.assertEqual(ec.strip_furniture(alone, set())[0], alone)
+
+    def test_11k_a_bookmarks_title_and_the_entry_the_page_is_in_is_a_running_header(self):
+        """tshell-ref 2022.4 and 2025.2 head each page "Command Dictionary
+        (Ra-Report_i) register_drc": the chapter's bookmark and the command
+        the page is in, 1,262 and 1,343 chunks of them. It never repeats as
+        itself, and it has an underscore and brackets, so it passed for code
+        and `compare_versions` showed the next command's name leaking into an
+        entry. A bookmark's title and one changing word, on enough pages with
+        enough different words, is furniture; nothing else beginning like a
+        title is."""
+        ec = load_script("enrich_chunks")
+        title = "Tessent Shell Reference Manual"
+        chapter = "Command Dictionary (Ra-Report_i)"
+        commands = [f"report_widget_{n:02d}" for n in range(14)] + ["register_drc", "read_cell_library"]
+        pages = [f"{chapter} **{name}** \n\n**Table 6-4. Mode values** \n\nBody of the page of {name}.\n"
+                 for name in commands]
+        # The bookmark says "Chapter 6 Command Dictionary (Ra-Report_i)"; the page prints it without the chapter.
+        toc = ["Tessent Shell Reference Manual", "Chapter 6 " + chapter, "register_drc", "Data Models"]
+        furniture = ec.detect_furniture(pages, title, toc)
+        for name in commands:
+            self.assertIn(f"{chapter} **{name}**", furniture)
+        kept, dropped = ec.strip_furniture(pages[14], furniture)
+        self.assertEqual(dropped, 1)
+        self.assertNotIn(chapter, kept)
+        self.assertIn("Body of the page of register_drc.", kept)
+        self.assertIn("**Table 6-4. Mode values**", kept)
+        # No bookmarks given, nothing to say the words are a chapter's: as before.
+        self.assertEqual(ec.detect_furniture(pages, title), set())
+        # Not a bookmark's title: a phrase that repeats with changing last words is not enough.
+        phrase = [f"Related commands **{name}** \n\nBody {name}.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(phrase, title, toc), set())
+        # Too few pages, or too few different last words.
+        self.assertEqual(ec.detect_furniture(pages[:6], title, toc), set())
+        same = [f"{chapter} **register_drc** \n\nBody {n}.\n" for n in range(16)]
+        self.assertEqual(ec.detect_furniture(same, title, toc), set())
+        # A sentence that begins with the title is prose, even on every page.
+        prose = [f"{chapter} lists {name} first in the table.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(prose, title, toc), set())
+        # A one-word bookmark is never a header.
+        one = [f"Overview **{name}** \n\nBody {name}.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(one, title, ["Overview"]), set())
+
     def test_11e_a_run_of_one_line_headings_is_one_chunk(self):
         """A slide-like page sets each caption in a larger font, which the
         extractor writes as a heading, and every one was a cut: bsdxg came out
