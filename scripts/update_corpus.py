@@ -27,7 +27,10 @@ hand and nothing happens that the long form would not do:
      on the candidate. The candidate replaces the index only if the smoke
      test passes and neither hit@5 nor MRR drops (--accept-regression takes
      a drop). A refused candidate is kept beside the index, to look at.
-  5. A report on one screen.
+  5. corpus_status.py: STATUS.md at the corpus root, rewritten from what is
+     on disk now, whether the run finished, stopped or held PDFs. Not on
+     --dry-run. If it fails the report says so and the exit status is the same.
+  6. A report on one screen.
 
 The new documents are every document the current index does not hold as it
 is on disk: those converted now, and any a run that stopped left behind or
@@ -118,7 +121,7 @@ RUNNING_SAMPLE = 40
 # long form names a script that is not here.
 PIPELINE = ("pick_extractor.py", "convert_manual.py", "convert_docling.py", "enrich_chunks.py",
             "extract_figures.py", "ocr_figures.py", "build_index.py", "check_corpus.py",
-            "build_search_db.py", "mcp_smoke_test.py", "eval_search.py")
+            "build_search_db.py", "mcp_smoke_test.py", "eval_search.py", "corpus_status.py")
 
 CONVERTER_CHOICES = ("convert_manual", "convert_docling")
 DECISION_TYPES = {"title": str, "shape": str, "command_level": int, "converter": str,
@@ -785,6 +788,17 @@ def build_and_swap(rep: Report, questions: Path | None, accept_regression: bool,
         rep.notes.append(f"Server copy -> {build_search_db.install_server(root)}")
 
 
+def refresh_status(rep: Report) -> None:
+    """The last step of every run that is not a dry run, a stopped one and one
+    holding PDFs included: STATUS.md says where the corpus stands, and that is
+    most worth reading when the run did not finish. A page that cannot be
+    written is a note in the report, not a change of the run's exit status."""
+    code, tail = run_step([PY, script("corpus_status.py"), str(rep.root)])
+    if code != 0:
+        rep.notes.append(f"STATUS.md was not refreshed: corpus_status.py exited {code}"
+                         + (f": {tail[-1][:160]}" if tail else ""))
+
+
 # ---------------------------------------------------------------- report
 
 def pct(x) -> str:
@@ -910,19 +924,10 @@ def main() -> int:
 
     known = editions.collections_under(root)
     waiting = editions.waiting_collections(root)
-    others = [c for c in known + waiting if c != root]
-    if root in waiting and others:
-        # Whether the others are converted yet or only waiting: the first
-        # document at the root makes it the one collection, and hides them.
-        print(f"{root / editions.INBOX_DIR} holds PDFs, and {root.name} holds collections. Converted here they "
-              f"would make {root.name} one collection, and every tool would stop seeing "
-              f"{', '.join(c.name for c in others)}. Move them into a collection's {editions.INBOX_DIR}/.",
-              file=sys.stderr)
-        return 1
-    if (known == [root] and not args.db and not db.is_file()
-            and (root.parent / build_search_db.DEFAULT_DB_NAME).is_file()):
-        print(f"{root} is one collection, and the index beside it is {root.parent / build_search_db.DEFAULT_DB_NAME}. "
-              f"Pass the corpus root, {root.parent}, or --db to build one here.", file=sys.stderr)
+    problem = editions.layout_problem(root, known, waiting, build_search_db.DEFAULT_DB_NAME,
+                                      index_here=bool(args.db) or db.is_file())
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     collections = sorted(set(known) | set(waiting))
     if not collections:
@@ -1000,6 +1005,7 @@ def main() -> int:
             check(rep, args.strict, dry_run=False)
         if not rep.stopped:
             build_and_swap(rep, questions, args.accept_regression, args.emit_vscode_config)
+    refresh_status(rep)
     print_report(rep)
     if rep.stopped:
         return 1

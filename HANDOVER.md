@@ -12,75 +12,96 @@ Updated 2026-11-30.
   it (the user's OneDrive production copy, the `H:\Playground` work copies) are
   not this repo's work; do not plan reconversions or production updates here.
   A corpus is only a place to measure the code on.
-- `main` has every merged pull request up to #22. `older-editions`
-  (`backfill_pages.py`, the ten older editions measured, two fixes:
-  `convert_manual.py` collapses U+2028 in bookmark titles; `compare_versions`
-  ignores heading levels and list markers) merged as #22 on 2026-11-12.
-- The one branch not yet in `main` is `docling-decision`: `outline()` shared
-  in `_common.py` so `convert_docling.py` collapses U+2028 too (test 11g;
-  verified on two real Tessent manuals, `--strict` clean); the Docling against
-  prose-path measurement in `references/retrieval-measurement.md`; SKILL.md's
-  prose routing decided for `convert_manual.py`; this file's status. 147
-  tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
-- The branch `prose-default` stacks on `docling-decision` (its pull request
-  must land first): the code now follows the prose decision.
-  `update_corpus.py` converts prose with `convert_manual.py` whether or not
-  Docling is installed (`convert_docling.py` only where `--titles`,
-  `--prose-converter` or the manual's other editions name it, and a hold where
-  Docling is missing); `pick_extractor.py` names `convert_manual.py --shape
-  prose` and then `enrich_chunks.py` for prose, with `convert_docling.py` as the
-  fallback; test 53n; `MANUAL` is gone from `test_update.py`, since the default
-  no longer depends on the machine. 148 tests, 1 skipped; `flake8 --select=F`
-  clean (2026-11-30).
+- `main` has every merged pull request up to #23 (`docling-decision`:
+  `outline()` shared in `_common.py` so `convert_docling.py` collapses U+2028
+  too, test 11g; the Docling against prose-path measurement; SKILL.md's prose
+  routing decided for `convert_manual.py`). `older-editions` merged as #22 on
+  2026-11-12.
+- #24 (`prose-default`) was opened with `docling-decision` as its base and
+  merged there, not into `main`. #25 carries the same two commits to `main`:
+  the code follows the prose decision. `update_corpus.py` converts prose with
+  `convert_manual.py` whether or not Docling is installed (`convert_docling.py`
+  only where `--titles`, `--prose-converter` or the manual's other editions
+  name it, and a hold where Docling is missing); `pick_extractor.py` names
+  `convert_manual.py --shape prose` and then `enrich_chunks.py`, with
+  `convert_docling.py` as the fallback; test 53n.
+- #26 (`corpus-status`, against `main`, stacked on #25):
+  `scripts/corpus_status.py` and `STATUS.md` (design and decisions below), the
+  `code_commit` key in the index's `meta` table, and `editions.layout_problem`,
+  the corpus-root refusal `update_corpus.py` and `corpus_status.py` share.
+  Tests 62–62l; 160 tests. The full suite last ran before `6e9012d`, with
+  159 tests, 1 skipped; `test_status` and `test_update` were re-run after it.
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
 
 ### Next, in order
 
-1. **Land `docling-decision`**: its pull request against `main`.
-2. ~~Make the code follow the prose decision.~~ Done on `prose-default`.
+1. ~~Land `docling-decision`.~~ Merged as #23.
+2. ~~Make the code follow the prose decision.~~ Done in #25.
    `convert_manual` is the default prose converter in `update_corpus.py` and
    `pick_extractor.py`; `--prose-converter convert_docling` stays as the
    fallback for a document whose prose path fails `check_corpus.py --strict`.
    Decided 2026-11-30 by the planner under the user's standing instruction;
    measurement: `references/retrieval-measurement.md`, "Docling against the
    prose path".
-3. **`STATUS.md` in the corpus output folder** (asked by the user 2026-11-28;
-   design below, not started).
-4. The `--ident-index` decision (below, under "Open work").
+3. ~~`STATUS.md` in the corpus output folder.~~ Done in #26 (asked by the
+   user 2026-11-28; what was built is below).
+4. ~~The `--ident-index` decision.~~ Kept off, by the user, 2026-11-30 (under
+   "Open work").
 
-### Design: `STATUS.md` for a corpus
+### `STATUS.md` for a corpus (built on `corpus-status`)
 
 A generated, human-readable page at the corpus root (next to
 `mcp-index.sqlite3`) saying what the corpus holds and whether it is healthy, so
 someone opening the folder on another host, or a teammate, needs no tools to
-know its state. Proposed, for the user to confirm before code:
+know its state. Asked for by the user 2026-11-28; the open questions were
+settled by the planner under the user's standing instruction.
 
-- **Writer:** a new `scripts/corpus_status.py <corpus>`, standard library plus
-  the repo's own modules; `update_corpus.py` calls it as its last step, and it
-  runs on its own. It writes only `STATUS.md`, through a temp file and rename.
-- **Content**, every section derived, nothing typed by hand:
-  - header: generated at, by which script, repo commit if known; "generated,
-    do not edit";
-  - per collection, one table row per document: slug, title, version, current
-    or superseded, converter, chunks, share with pages, figures (unattached),
-    `check_corpus.py` status;
-  - pending work: PDFs in `new_docs/`, `superseded.json` entries not converted,
-    PDFs no document accounts for;
-  - the index: built at, code commit, documents and chunks, and **stale** if
-    any manifest is newer than the index or a document is missing from it;
-  - health: `check_corpus.py` failing checks and warnings by type (`--no-pdf`
-    by default so it stays fast; `--pdf` to sample content).
-- **Rules:** relative paths only (a corpus moves between hosts); stable order
-  (sorted), so two runs on an unchanged corpus write the same bytes apart from
-  the timestamp; no scores unless an eval result file is passed explicitly.
-- **Tests:** on `tests/_support.py`'s fixture corpus: the tables, a stale
-  index, a pending PDF, a failing check, byte-stability across two runs, no
-  absolute paths in the output.
-- **Open questions for the user:** corpus root only, or also one per
-  collection; whether eval scores belong in it; whether `build_search_db.py`
-  should refresh it too.
+- **Writer:** `scripts/corpus_status.py <corpus> [--eval-result FILE] [--pdf]`,
+  standard library plus `editions.py` and `_common.py`. It writes only
+  `<root>/STATUS.md`, through a temp file in the same folder and `os.replace`,
+  and refuses a path that is one collection of a corpus (the rule is
+  `editions.layout_problem`, shared with `update_corpus.py`; tests 53g, 62k).
+- **Content**, all derived: the header ("Generated by scripts/corpus_status.py
+  at <UTC>. Do not edit; it is rewritten." and the scripts commit); per
+  collection one row per document (slug, title, version, current or
+  superseded, converter, chunks, share with pages, figures and how many
+  unattached, check status); pending work (`new_docs/`, `superseded.json`
+  entries not converted, PDFs no document accounts for, by the rules of
+  `editions.py` and `check_corpus.py`); the index from its `meta` table and
+  `documents` table, **stale** when a manifest is newer than the index file or
+  a document is on disk and not in the index or the reverse; health, which is
+  `check_corpus.py`'s findings by type and per document (`--no-pdf` unless
+  `--pdf`). The checker is run as a subprocess with `--json` to a temp file: it
+  has only a command line, and must import nothing from `scripts/`.
+- **Rules:** relative paths only (the `meta` `root` value is never printed, and
+  the page is scrubbed of the corpus's own path); everything sorted, so two
+  runs on an unchanged corpus render the same text apart from the "Generated"
+  line (test 62e). **A run that changes nothing writes nothing:** if the file
+  exists and its text equals the new text apart from that line, it is left
+  untouched, mtime included, since the corpus syncs over OneDrive and test 53
+  pins that a no-op run touches no file (test 62l).
+- **Writers:** `update_corpus.py` runs it last in every run that is not
+  `--dry-run`, including one that holds PDFs or stops, and a failure of the
+  step is a note in the report, not a change of exit status.
+  `build_search_db.py` runs it after writing the index the corpus serves,
+  decided by `copy_serves(root, out_path)`, the same test as for the server
+  copy; `--no-status` skips it. `index meta` gained one key, `code_commit`
+  (the short commit of the scripts' checkout, "" without git).
+- **Decisions, and why:**
+  - (a) One `STATUS.md` at the corpus root only. Each collection already has
+    `docs/README.md`, written by `build_index.py`; a second per-collection page
+    would be two places to read and keep in step.
+  - (b) No eval scores unless `--eval-result` names an `eval_search.py --json`
+    file. A score goes stale the moment the corpus changes and depends on the
+    question set, so a page that showed one unasked would say something false
+    without anyone having changed it.
+  - (c) Both `update_corpus.py` and `build_search_db.py` refresh it: whichever
+    command last changed the served index. Never a scratch build or
+    `update_corpus.py`'s candidate: that is the server-copy lesson under
+    "Things learned the hard way" again, and the page would describe an index
+    nobody serves.
 - The October 2026 review (`IMPROVEMENT.md`) and the plan that carried it out
   (`TODO.md`, tasks T01–T26) are finished and were deleted on 2026-11-09. Read
   them in git history at `935af75`. What they left open is under "Open work"
@@ -100,6 +121,9 @@ know its state. Proposed, for the user to confirm before code:
    numbers).
 2. Work on a branch and open a pull request against `main`. CI runs Linux and
    Windows, Python 3.10 and 3.13. A red cell, Windows included, is yours to fix.
+   Every pull request's base is `main`, even when its branch starts from one
+   not merged yet: say "stacked on #N" in the description instead. A pull
+   request based on another branch merges into that branch (#24 did).
 3. A bug fix comes with a test that fails without it. Show that it fails:
    stash `scripts/` (`git stash push -- scripts`), run the new test, pop.
 4. Never write a measurement you did not take. Steps that need the user's
@@ -165,14 +189,16 @@ know its state. Proposed, for the user to confirm before code:
 - New tests go in the file for their area: `test_converters.py`,
   `test_server.py`, `test_figures.py`, `test_checker.py`, `test_editions.py`,
   `test_update.py`, `test_usage.py` (the call log's triage and answer
-  grading), `test_backfill.py`, `test_check_script.py` or `test_http.py`.
+  grading), `test_backfill.py`, `test_check_script.py`, `test_http.py` or
+  `test_status.py` (`corpus_status.py` and the two commands that refresh it).
 - **Test numbers.** Each test's number is unique across files; pick the next
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
   56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
-  `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`).
+  `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
+  62–62l `corpus_status.py`, STATUS.md and the `code_commit` meta key.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
@@ -191,7 +217,8 @@ know its state. Proposed, for the user to confirm before code:
   serves refreshes it (`build_search_db.copy_serves`: the default index, or the
   one `.vscode/mcp.json` opens with the copy; test_22d), or
   `--emit-vscode-config` asks for it; `update_corpus.py` refreshes it after the
-  swap. Without `--out`, the build still replaces the live index;
+  swap. STATUS.md follows the same rule (`build_search_db.write_status`, under
+  the same `copy_serves` test; test 62i). Without `--out`, the build still replaces the live index;
   `update_corpus.py` is the gated way to do that.
 - **`editions.publish` is two renames.** Between them `docs/<slug>/` does not
   exist; if the second fails (Windows, a file held open), the old document is
@@ -224,8 +251,10 @@ fill one in with a number you did not measure.
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
-One decision waits: whether `--ident-index` becomes a default (measured
-2026-11-12, see `references/retrieval-measurement.md`).
+`--ident-index` stays off (the user, 2026-11-30). Measured 2026-11-12 it
+moved one question of 146 (q74, 2 to 1), and the 2026-11-28 measurement showed
+that one or two rank changes happen from adding chunks alone. Measure it again
+when there are `real` questions, asked by someone who had not read the answer.
 
 The prose routing is decided (2026-11-28): `convert_manual.py --shape prose`
 and `enrich_chunks.py` are the default, `convert_docling.py` a fallback for a
@@ -239,6 +268,12 @@ measured.
 ### Known issues
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
+
+- `STATUS.md` describes only `<root>/mcp-index.sqlite3`, so an index named with
+  `update_corpus.py --db` is not described.
+- `STATUS.md`'s staleness looks only at manifests, not `figures.json` or
+  `current_versions.json`; `update_corpus.py`'s `sources` comparison is the
+  exact one.
 
 - Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
   database` lines: a test (or the code it drives) opens a SQLite connection and

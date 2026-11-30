@@ -34,6 +34,9 @@ index the copy serves (the default one, or the one .vscode/mcp.json names)
 refresh the copy, so the server always matches the index it reads; any other
 index (--out a scratch or candidate path) leaves it alone.
 
+The same build rewrites STATUS.md at the corpus root (corpus_status.py), and
+only that build, for the same reason; --no-status skips it.
+
 Layout it expects -- either shape works, and both are auto-detected:
 
     corpus/docs/<slug>/manifest.json                 single collection
@@ -54,6 +57,7 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -61,7 +65,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import editions  # noqa: E402
-from _common import slugify as common_slugify, utf8_console  # noqa: E402
+from _common import scripts_commit, slugify as common_slugify, utf8_console  # noqa: E402
 
 DEFAULT_DB_NAME = "mcp-index.sqlite3"
 SERVER_NAME = "mcp_server.py"
@@ -612,6 +616,9 @@ def build(root: Path, out_path: Path, stats_only: bool = False, figure_text: boo
         ("ident_index", "1" if ident_index else "0"),
         ("unreadable", str(len(unreadable))),
         ("schema_version", "4"),
+        # Which checkout of these scripts wrote the index, for STATUS.md and
+        # for telling two indexes of one corpus apart. "" without git.
+        ("code_commit", scripts_commit()),
     ):
         db.execute("INSERT INTO meta (key, value) VALUES (?,?)", (k, v))
 
@@ -705,6 +712,24 @@ def copy_serves(root: Path, db_path: Path) -> bool:
     return False
 
 
+def write_status(root: Path) -> None:
+    """Refresh <root>/STATUS.md with corpus_status.py. A page that cannot be
+    written is one line here, never a failed build: the index is already done."""
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "corpus_status.py"), str(root)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except OSError as exc:
+        print(f"\nSTATUS.md was not refreshed: corpus_status.py could not be run ({exc.__class__.__name__})")
+        return
+    lines = [ln for ln in (r.stdout + r.stderr).splitlines() if ln.strip()]
+    if r.returncode == 0:
+        print(f"\n{lines[-1] if lines else 'STATUS.md refreshed'}")
+    else:
+        print(f"\nSTATUS.md was not refreshed: corpus_status.py exited {r.returncode}"
+              + (f": {lines[-1][:160]}" if lines else ""))
+
+
 def emit_vscode_config(root: Path, db_path: Path) -> Path:
     """Write .vscode/mcp.json so VS Code picks the corpus up on folder open.
 
@@ -783,6 +808,8 @@ def main() -> int:
         help="also copy mcp_server.py to <root> and write <root>/.vscode/mcp.json, "
              "with paths relative to the corpus, so VS Code finds the server",
     )
+    ap.add_argument("--no-status", action="store_true",
+                    help="do not refresh STATUS.md after writing the index the corpus serves")
     ap.add_argument(
         "--no-figure-text",
         action="store_true",
@@ -827,6 +854,12 @@ def main() -> int:
     if built and args.emit_vscode_config:
         written = emit_vscode_config(root, out_path)
         print(f"VS Code config -> {written}\nReload the window; the server appears in Agent mode's tool picker.")
+    # STATUS.md describes the index the corpus serves, so only a build of that
+    # index refreshes it: the same test as for the server copy, and for the
+    # same reason. A scratch build, or update_corpus.py's candidate beside the
+    # live index, would put a page on disk describing an index nobody serves.
+    if built and not args.no_status and copy_serves(root, out_path):
+        write_status(root)
     return code
 
 

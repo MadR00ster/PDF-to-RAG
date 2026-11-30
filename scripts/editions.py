@@ -187,6 +187,30 @@ def waiting_collections(path: Path) -> list[Path]:
     return ([path] if inbox_pdfs(path) else []) + below
 
 
+def layout_problem(root: Path, known: list[Path], waiting: list[Path], index_name: str,
+                   index_here: bool) -> str | None:
+    """Why `root` is not the corpus root a command was given, or None.
+
+    `known` and `waiting` are collections_under(root) and
+    waiting_collections(root); `index_here` is whether the search index the
+    command means is at `root` (or was named by the caller). The two ways a
+    path hides collections from every tool: PDFs waiting at a root that holds
+    collections, which would make the root one collection when converted; and
+    one collection of a corpus, passed as if it were the root, with the index
+    beside it one level up."""
+    others = [c for c in known + waiting if c != root]
+    if root in waiting and others:
+        # Whether the others are converted yet or only waiting: the first
+        # document at the root makes it the one collection, and hides them.
+        return (f"{root / INBOX_DIR} holds PDFs, and {root.name} holds collections. Converted here they "
+                f"would make {root.name} one collection, and every tool would stop seeing "
+                f"{', '.join(c.name for c in others)}. Move them into a collection's {INBOX_DIR}/.")
+    if known == [root] and not index_here and (root.parent / index_name).is_file():
+        return (f"{root} is one collection, and the index beside it is {root.parent / index_name}. "
+                f"Pass the corpus root, {root.parent}, or --db to build one here.")
+    return None
+
+
 def skips_name(name: str) -> bool:
     """A folder under docs/ that is not a document: a backup (.old), an
     interrupted build (.new), or anything hidden or private. Every script that

@@ -184,8 +184,9 @@ Per kind (hit@1, control to flag): `--ident-index` raises identifier from 85% to
 identifier at 85% and lowers concept from 73% to 71% and figure from 61% to
 57%. The rule on record is that a flag is adopted only if identifier hit@1
 rises and no kind falls: `--ident-index` meets it on one question, which is a
-small basis, and `--body-without-breadcrumb` does not. Whether to turn
-`--ident-index` on is the user's decision.
+small basis, and `--body-without-breadcrumb` does not. The user kept
+`--ident-index` off (2026-11-30): one question is within the noise floor
+measured in "Docling against the prose path" below.
 
 The last two rows are the changes already on `main`, measured by putting the
 old rule back, so "moved" reads old rule to current. Demoting front matter by
