@@ -275,6 +275,16 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
+- **Pending the user's decision, not a bug to fix:** the index shifts the BM25
+  scores of current editions by adding the chunks of older ones (measured when
+  ten older editions were converted: 8 of 146 questions changed rank, none to
+  an older edition; `references/retrieval-measurement.md`, "The ten older
+  editions"). Fixing it changes search results for every index that holds more
+  than one edition, so it waits for the user. The idea: keep non-current
+  editions out of the collection statistics (document frequency and average
+  length), so the current editions score as they would without the older ones;
+  older editions stay searchable when a call names them. Measure with
+  `eval_search.py --compare` before and after.
 - Converting ten older editions (2026-11-13, `--prose-converter
   convert_manual`; `references/retrieval-measurement.md`, "The ten older
   editions") showed three code issues: `check_corpus.py --strict` FAILs
