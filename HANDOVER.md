@@ -285,16 +285,13 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   and asks its questions one at a time.
 - Over HTTP, a call-log line has no client name (only `initialize` carries it
   and no session is kept); it has a `token_id` instead.
-- Converting ten older editions (2026-11-13, `--prose-converter
-  convert_manual`; `references/retrieval-measurement.md`, "The ten older
-  editions") showed three code issues. The first, `check_corpus.py --strict`
-  failing `tshell-ref-2022-4` because three chunks of the "Core Mapping ... (R
-  Rules)" section were owned by the rule section before it (the PDF's text
-  writes that heading garbled), is fixed: an entry's heading is looked for on
-  its bookmark's page, nearly-matching words included, before any later page
-  (`convert_manual.find_heading`, tests 11h, 11i). Still open: the index shifts
-  BM25 scores of current editions by adding chunks of older ones (8 of 146
-  questions changed rank, none from an older edition); and the older reference
-  editions keep page furniture the current one lost (`<mark>NNNN</mark>` page
-  labels, "Command Dictionary (...) name" headers), which `compare_versions`
-  shows as differences.
+- **Pending the user's decision, not a bug to fix:** the index shifts the BM25
+  scores of current editions by adding the chunks of older ones (measured when
+  ten older editions were converted: 8 of 146 questions changed rank, none to
+  an older edition; `references/retrieval-measurement.md`, "The ten older
+  editions"). Fixing it changes search results for every index that holds more
+  than one edition, so it waits for the user. The idea: keep non-current
+  editions out of the collection statistics (document frequency and average
+  length), so the current editions score as they would without the older ones;
+  older editions stay searchable when a call names them. Measure with
+  `eval_search.py --compare` before and after.

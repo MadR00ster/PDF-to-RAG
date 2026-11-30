@@ -433,9 +433,10 @@ def convert(plan: editions.Plan, title: str, dictionary: bool) -> None:
     pdf_path, slug, out_root = plan.pdf, plan.slug, plan.out_root
     print(f"Extracting markdown from {pdf_path.name} with page tracking ...")
     texts, numbers = page_markdown(pdf_path)
-    md_text, page_starts, removed = join_pages(texts, ec.detect_furniture(texts, title))
-    print(f"{len(page_starts)} pages, {len(md_text):,} chars, {removed} furniture lines stripped pre-chunking")
     doc = pymupdf.open(str(pdf_path))
+    md_text, page_starts, removed = join_pages(
+        texts, ec.detect_furniture(texts, title, [t for _lvl, t, _pg in outline(doc)]))
+    print(f"{len(page_starts)} pages, {len(md_text):,} chars, {removed} furniture lines stripped pre-chunking")
 
     print("Chunking ...")
     toc_titles = {title_key(t) for _lvl, t, _pg in outline(doc)}
@@ -510,9 +511,9 @@ def convert_reference(plan: editions.Plan, title: str, command_level: int | None
     out_dir = out_root / slug
     print(f"[{slug}] extracting {pdf_path.name} with page tracking ...", flush=True)
     texts, page_numbers = page_markdown(pdf_path)
-    full_md, page_starts, furn_removed = join_pages(texts, ec.detect_furniture(texts, title))
     doc = pymupdf.open(str(pdf_path))
     toc = outline(doc)
+    full_md, page_starts, furn_removed = join_pages(texts, ec.detect_furniture(texts, title, [t for _l, t, _p in toc]))
     print(
         f"[{slug}] {len(page_starts)} pages, {len(full_md):,} chars, "
         f"{furn_removed} furniture lines stripped pre-chunking",

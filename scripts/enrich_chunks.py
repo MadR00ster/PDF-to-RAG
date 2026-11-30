@@ -85,6 +85,13 @@ PAGE_LABEL_VARIETY = 0.5
 PAGE_LABEL_MIN_TEXTS = 10
 PAGE_LABEL_MIN_DISTINCT = 30
 
+# A running header made of a bookmark's title and the entry the page is in
+# ("Command Dictionary (Sa-Set_l) set_edt_options"): the same words on a page
+# in four, and a different last word on nearly every command. It must be on
+# this many texts, with this many different last words, to be furniture.
+RUNNING_HEADER_MIN_TEXTS = 10
+RUNNING_HEADER_MIN_DISTINCT = 10
+
 APPENDIX_PAGE_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z]-(?=\d)")
 TAG_RE = re.compile(r"</?[A-Za-z][^>]*>")
 MARKS = str.maketrans("", "", "™℠®©")
@@ -136,12 +143,14 @@ def eligible_furniture_candidate(raw: str, core: str) -> bool:
     return True
 
 
-def detect_furniture(section_texts: list[str], title: str) -> set[str]:
+def detect_furniture(section_texts: list[str], title: str, toc_titles: tuple[str, ...] | list[str] = ()) -> set[str]:
     """Frequency-detect the manual's running header/footer text, restricted
     to shape-eligible lines (see eligible_furniture_candidate).
 
     Lines matching the manual's own title are the classic running footer, so
-    they qualify at a much lower count than arbitrary repeated prose.
+    they qualify at a much lower count than arbitrary repeated prose. With the
+    bookmark titles (`toc_titles`), a bookmark's title followed by a changing
+    last word is a running header too (see running_headers).
     """
     title_core = comparable(title)
 
@@ -196,7 +205,48 @@ def detect_furniture(section_texts: list[str], title: str) -> set[str]:
         if (carriers[masked] >= floor and len(lines) >= PAGE_LABEL_MIN_DISTINCT
                 and len(lines) >= PAGE_LABEL_VARIETY * carriers[masked]):
             furniture |= lines
+    furniture |= running_headers(section_texts, toc_titles)
     return furniture
+
+
+def running_headers(section_texts: list[str], toc_titles) -> set[str]:
+    """Lines that are a bookmark's title and one more word, repeated across the
+    texts with a different last word on most: the header of a page in a command
+    dictionary, which names the chapter and the command the page is in
+    ("Command Dictionary (Ra-Report_i) register_drc"). The title words alone
+    would not do: such a line has an underscore and brackets, so it passes for
+    code, and its last word changes, so it never repeats as itself. That the
+    first words are a bookmark's own title, on this many texts with this many
+    different last words, is what makes it a header and not a line of prose
+    that begins like a chapter name. Titles of one word are left out."""
+    # A page prints "Command Dictionary (Ra-Report_i)" where the bookmark says
+    # "Chapter 6 Command Dictionary (Ra-Report_i)": compared without the chapter.
+    heads = {comparable(n) for t in toc_titles if t for n in (t, normalize_title(t)) if len(n.split()) >= 2}
+    if not heads:
+        return set()
+    lines: dict[str, set[str]] = {}
+    lasts: dict[str, set[str]] = {}
+    carriers: Counter[str] = Counter()
+    for text in section_texts:
+        here = set()
+        for _, raw, in_code in iter_lines_outside_code(text):
+            core = strip_emphasis(raw)
+            if in_code or not core or len(core) > 160 or raw.lstrip().startswith(("|", ">", "-", "+", "•", "#")):
+                continue
+            prefix, _, last = core.rpartition(" ")
+            last = last.strip("*_`")
+            if not prefix or not re.fullmatch(r"[\w.:+\-]+", last) or comparable(prefix) not in heads:
+                continue
+            key = comparable(prefix)
+            lines.setdefault(key, set()).add(core)
+            lasts.setdefault(key, set()).add(last)
+            here.add(key)
+        carriers.update(here)
+    found: set[str] = set()
+    for key, n in carriers.items():
+        if n >= RUNNING_HEADER_MIN_TEXTS and len(lasts[key]) >= RUNNING_HEADER_MIN_DISTINCT:
+            found |= lines[key]
+    return found
 
 
 def looks_like_label(core: str) -> bool:
@@ -241,14 +291,15 @@ def strip_furniture(text: str, furniture: set[str],
 
     # Bare page numbers and running "Chapter N:" headers are only furniture
     # when they sit next to a confirmed furniture line -- a lone number
-    # elsewhere could be real content.
+    # elsewhere could be real content. A number is a number in bold, or in a
+    # highlight tag (`**<mark>3654</mark>**`, as older Tessent editions set it).
     anchors = [i for i, d in enumerate(drop) if d]
     if anchors:
         anchor_set = set(anchors)
         for i, raw, in_code in iter_lines_outside_code(text):
             if in_code or drop[i] or not raw.strip():
                 continue
-            if BARE_NUM_RE.match(raw) or CHAPTER_HDR_RE.match(raw):
+            if BARE_NUM_RE.match(TAG_RE.sub("", strip_emphasis(raw))) or CHAPTER_HDR_RE.match(raw):
                 near = any(
                     j in anchor_set
                     for j in range(i - ADJACENCY, i + ADJACENCY + 1)
@@ -437,7 +488,7 @@ def process_manual(mdir: Path, dry_run: bool) -> dict:
     sections = manifest["sections"]
     texts = [(mdir / s["file"]).read_text(encoding="utf-8") for s in sections]
 
-    furniture = detect_furniture(texts, manifest["title"])
+    furniture = detect_furniture(texts, manifest["title"], [t.get("title") or "" for t in manifest.get("toc", [])])
 
     # Without a bookmark TOC nothing can confirm an ancestor, so every chunk
     # gets the title alone: it still says which document it came from.

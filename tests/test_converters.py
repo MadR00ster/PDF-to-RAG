@@ -566,6 +566,74 @@ class ConverterTest(unittest.TestCase):
                                  "marker-r1-first": "Core Mapping for Scan Retargeting Rules (R Rules)",
                                  "marker-r2-later": "Core Mapping for Scan Retargeting Rules (R Rules)"})
 
+    def test_11j_a_page_label_in_a_highlight_tag_is_furniture_like_a_bare_one(self):
+        """Older Tessent editions set the page number as `**<mark>3654</mark>**`
+        under a running title in a highlight tag. A bare number beside furniture
+        was always dropped; this one was not, so it opened a chunk of its own in
+        1,991 of tshell-ref 2022.4's 2,115 chunks and `compare_versions` showed
+        it as a difference from the edition that has no such line."""
+        ec = load_script("enrich_chunks")
+        title = "Tessent Shell Reference Manual"
+        footer = ["<mark>Tessent™ Shell Reference Manual, v2022.4</mark> ", "",
+                  "**<mark>{n}</mark>** ", "",
+                  "Note - Viewing PDF files within a web browser causes some links not to function. "
+                  "Use HTML for full navigation. ", ""]            # lines copied from tshell_ref_2022_4.pdf, page 1600
+        pages = [f"Body of page {n} says something of its own.\n\n" + "\n".join(footer).format(n=1600 + n)
+                 for n in range(6)]
+        furniture = ec.detect_furniture(pages, title)
+        self.assertIn("<mark>Tessent™ Shell Reference Manual, v2022.4</mark>", furniture)
+        for n, page in enumerate(pages):
+            kept, dropped = ec.strip_furniture(page, furniture)
+            self.assertNotIn(f"<mark>{1600 + n}</mark>", kept, "the page label was left in")
+            self.assertNotIn("Reference Manual, v2022.4", kept)
+            self.assertIn(f"Body of page {n} says something of its own.", kept)
+            self.assertEqual(dropped, 2)
+        # A number in a tag that is not beside furniture is content: nothing says it is a label.
+        alone = "A table of limits follows.\n\n**<mark>4096</mark>** \n\nThe limit is per instance.\n"
+        self.assertEqual(ec.strip_furniture(alone, furniture)[1], 0)
+        self.assertEqual(ec.strip_furniture(alone, set())[0], alone)
+
+    def test_11k_a_bookmarks_title_and_the_entry_the_page_is_in_is_a_running_header(self):
+        """tshell-ref 2022.4 and 2025.2 head each page "Command Dictionary
+        (Ra-Report_i) register_drc": the chapter's bookmark and the command
+        the page is in, 1,262 and 1,343 chunks of them. It never repeats as
+        itself, and it has an underscore and brackets, so it passed for code
+        and `compare_versions` showed the next command's name leaking into an
+        entry. A bookmark's title and one changing word, on enough pages with
+        enough different words, is furniture; nothing else beginning like a
+        title is."""
+        ec = load_script("enrich_chunks")
+        title = "Tessent Shell Reference Manual"
+        chapter = "Command Dictionary (Ra-Report_i)"
+        commands = [f"report_widget_{n:02d}" for n in range(14)] + ["register_drc", "read_cell_library"]
+        pages = [f"{chapter} **{name}** \n\n**Table 6-4. Mode values** \n\nBody of the page of {name}.\n"
+                 for name in commands]
+        # The bookmark says "Chapter 6 Command Dictionary (Ra-Report_i)"; the page prints it without the chapter.
+        toc = ["Tessent Shell Reference Manual", "Chapter 6 " + chapter, "register_drc", "Data Models"]
+        furniture = ec.detect_furniture(pages, title, toc)
+        for name in commands:
+            self.assertIn(f"{chapter} **{name}**", furniture)
+        kept, dropped = ec.strip_furniture(pages[14], furniture)
+        self.assertEqual(dropped, 1)
+        self.assertNotIn(chapter, kept)
+        self.assertIn("Body of the page of register_drc.", kept)
+        self.assertIn("**Table 6-4. Mode values**", kept)
+        # No bookmarks given, nothing to say the words are a chapter's: as before.
+        self.assertEqual(ec.detect_furniture(pages, title), set())
+        # Not a bookmark's title: a phrase that repeats with changing last words is not enough.
+        phrase = [f"Related commands **{name}** \n\nBody {name}.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(phrase, title, toc), set())
+        # Too few pages, or too few different last words.
+        self.assertEqual(ec.detect_furniture(pages[:6], title, toc), set())
+        same = [f"{chapter} **register_drc** \n\nBody {n}.\n" for n in range(16)]
+        self.assertEqual(ec.detect_furniture(same, title, toc), set())
+        # A sentence that begins with the title is prose, even on every page.
+        prose = [f"{chapter} lists {name} first in the table.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(prose, title, toc), set())
+        # A one-word bookmark is never a header.
+        one = [f"Overview **{name}** \n\nBody {name}.\n" for name in commands]
+        self.assertEqual(ec.detect_furniture(one, title, ["Overview"]), set())
+
     def test_11e_a_run_of_one_line_headings_is_one_chunk(self):
         """A slide-like page sets each caption in a larger font, which the
         extractor writes as a heading, and every one was a cut: bsdxg came out
