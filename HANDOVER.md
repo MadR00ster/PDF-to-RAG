@@ -200,7 +200,7 @@ settled by the planner under the user's standing instruction.
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
-  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
+  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59k the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
   62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
@@ -274,9 +274,6 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
-  database` lines: a test (or the code it drives) opens a SQLite connection and
-  leaves it to the garbage collector.
 - `ocr_figures.py` has no test that runs where Tesseract's language data is
   missing, which includes CI.
 - `eval_answers.py` runs `claude -p` with the user's own Claude Code

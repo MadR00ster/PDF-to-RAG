@@ -303,6 +303,20 @@ class Corpus:
         is how a test (or a caller that replaced the index) picks up the new file."""
         self._local.db = conn
 
+    def release(self) -> None:
+        """Close this thread's connection, if it has one. A thread that opens
+        one and ends without this leaves it to the garbage collector: the file
+        stays open until then, and Python says so (ResourceWarning). Over HTTP
+        every connection is such a thread, so the handler calls this when its
+        connection ends."""
+        conn = self._db
+        self._local.db = None
+        if conn is not None:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+
     @property
     def db(self) -> sqlite3.Connection:
         conn = self._db
@@ -2827,6 +2841,14 @@ class McpHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):           # noqa: A002 -- the base class's name
         log(f"{self.client_address[0]} {format % args}")
+
+    def finish(self) -> None:
+        """The client's connection is over, and with it this thread: let go of
+        the index connection the thread opened."""
+        try:
+            super().finish()
+        finally:
+            CORPUS.release()
 
     def drain_body(self) -> None:
         """Read and drop a request body that is about to be refused unread.

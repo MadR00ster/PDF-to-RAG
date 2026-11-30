@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -277,7 +278,7 @@ class HttpTest(unittest.TestCase):
         corpus = server_module.Corpus(self.db)
         seen: dict[int, int] = {}
         errors: list[str] = []
-        ready = threading.Barrier(8)
+        ready, finished = threading.Barrier(8), threading.Barrier(8)
 
         def work(n: int) -> None:
             try:
@@ -287,8 +288,11 @@ class HttpTest(unittest.TestCase):
                     count = corpus.db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
                     assert count > 0
                 assert id(corpus.db) == seen[n], "a thread's connection changed"
+                finished.wait(30)                    # none is closed while another is still counted
             except Exception as exc:               # noqa: BLE001 -- reported below
                 errors.append(f"{n}: {exc!r}")
+            finally:
+                corpus.release()
         threads = [threading.Thread(target=work, args=(n,)) for n in range(8)]
         for t in threads:
             t.start()
@@ -325,7 +329,7 @@ class HttpTest(unittest.TestCase):
         its own client's name on another's line."""
         server = load_script("mcp_server")
         server.CORPUS = server.Corpus(self.db)
-        self.addCleanup(lambda: server.CORPUS._db and server.CORPUS._db.close())
+        self.addCleanup(server.CORPUS.release)
         log = self.tmp / "threads.jsonl"
         server.CALL_LOG = log
         row = lambda n: {"id": n, "collection": "c", "slug": "s", "file": f"docs/s/sections/{n:04d}-x.md"}  # noqa: E731
@@ -343,6 +347,8 @@ class HttpTest(unittest.TestCase):
                 server.record_call("search_docs", {"query": "a"}, text, False, 0.0)
             except Exception as exc:       # noqa: BLE001
                 failures.append(f"a: {exc!r}")
+            finally:
+                server.CORPUS.release()       # a thread that opened a connection closes it
 
         def b() -> None:
             try:
@@ -363,6 +369,32 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(lines["a"]["sections"], [1], "a call lost its sections to another call finishing")
         self.assertEqual(lines["a"]["client"], "client-a")
         self.assertNotIn("client", lines["b"], "a call was given the name of a client that never made it")
+
+    def test_59k_a_request_thread_closes_the_index_connection_it_opened(self):
+        """Every HTTP connection is a thread, and each opens a connection of
+        its own to the index. One left to the garbage collector is a file held
+        open until then, and `ResourceWarning: unclosed database` under
+        python -W default. The warning is printed when the garbage collector
+        gets to the connection, a while after its thread has ended, so the
+        server is run with it turned on, asked often enough for the collector
+        to run, and its output read."""
+        server = self.start(env={"PDF_TO_RAG_TOKEN": TOKEN, "PYTHONWARNINGS": "always::ResourceWarning"})
+        for _ in range(300):
+            status, _, body = server.rpc("tools/call", {"name": "search_docs", "arguments": {"query": "torque the bolts"}})
+            self.assertEqual(status, 200)
+            self.assertIn("result(s) for", body["result"]["content"][0]["text"])
+        time.sleep(1)                         # the threads end after their connections close
+        server.stop()
+        self.assertNotIn("unclosed database", "".join(server.log))
+
+        # release() is safe to call twice, and on a thread that opened nothing.
+        mcp = load_script("mcp_server")
+        corpus = mcp.Corpus(self.db)
+        corpus.release()
+        self.assertIsNotNone(corpus.db)
+        corpus.release()
+        corpus.release()
+        self.assertIsNone(corpus._db)
 
     def test_59g_client_settings_are_printed_without_the_token(self):
         r = subprocess.run([PY, str(SCRIPTS / "mcp_server.py"), "--print-client-config", "https://docs.example.com/mcp",
