@@ -274,8 +274,6 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- `ocr_figures.py` has no test that runs where Tesseract's language data is
-  missing, which includes CI.
 - `eval_answers.py` runs `claude -p` with the user's own Claude Code
   configuration (CLAUDE.md, memory, plugins, hooks) unless `--bare` is passed,
   and asks its questions one at a time.
