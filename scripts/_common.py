@@ -116,6 +116,14 @@ def detect_shape(toc, pages: int) -> tuple[str, str, int | None]:
     return "reference", f"L{lvl}: {n}/{total} titles look like entries, {per_page:.2f}/page", lvl
 
 
+def outline(doc) -> list:
+    """The PDF's bookmarks with each title's whitespace collapsed to single
+    spaces. A title can hold a line separator (U+2028, in two editions of one
+    vendor's manuals), which `str.splitlines` and every reader built on it takes
+    for a line break: a breadcrumb made from it then ends its first line early."""
+    return [[lvl, " ".join(title.split()), page] for lvl, title, page in doc.get_toc()]
+
+
 def utf8_console() -> None:
     """Make stdout and stderr UTF-8, replacing what cannot be encoded. These
     documents are full of characters like the trademark sign and the right

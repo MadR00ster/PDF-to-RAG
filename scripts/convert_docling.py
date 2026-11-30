@@ -49,7 +49,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import editions  # noqa: E402
-from _common import BREADCRUMB_SEP, slugify as common_slugify, strip_emphasis, utf8_console  # noqa: E402
+from _common import BREADCRUMB_SEP, outline, slugify as common_slugify, strip_emphasis, utf8_console  # noqa: E402
 
 utf8_console()
 
@@ -299,7 +299,7 @@ def convert(plan: editions.Plan, title: str, max_chars: int) -> None:
                     "pages": sorted(pages)})
 
     doc = pymupdf.open(str(pdf_path))
-    toc = doc.get_toc()
+    toc = outline(doc)
     toc_pos = build_toc_positions(doc, toc)
     by_title: dict[str, list[int]] = {}
     for i, (_lvl, t, _p) in enumerate(toc):
