@@ -6,29 +6,29 @@ it, what bit earlier sessions, and what is still open.
 
 ## Where things stand
 
-Updated 2026-11-28.
+Updated 2026-11-30.
 
 - **Scope (the user, 2026-11-28): the job is this repo.** Corpora built with
   it (the user's OneDrive production copy, the `H:\Playground` work copies) are
   not this repo's work; do not plan reconversions or production updates here.
   A corpus is only a place to measure the code on.
-- Branches not yet in `main`, both pushed, no pull request yet:
-  - `older-editions` (4 commits): `backfill_pages.py`, the ten older editions
-    measured, two fixes (`convert_manual.py` collapses U+2028 in bookmark
-    titles; `compare_versions` ignores heading levels and list markers).
-  - `docling-decision` (2 commits on top of `older-editions`): `outline()`
-    shared in `_common.py` so `convert_docling.py` collapses U+2028 too (test
-    11g; verified on two real Tessent manuals, `--strict` clean); the Docling
-    against prose-path measurement in `references/retrieval-measurement.md`;
-    SKILL.md's prose routing decided for `convert_manual.py`.
-  - 147 tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
-- `main` has every merged pull request up to #20.
+- `main` has every merged pull request up to #22. `older-editions`
+  (`backfill_pages.py`, the ten older editions measured, two fixes:
+  `convert_manual.py` collapses U+2028 in bookmark titles; `compare_versions`
+  ignores heading levels and list markers) merged as #22 on 2026-11-12.
+- The one branch not yet in `main` is `docling-decision`: `outline()` shared
+  in `_common.py` so `convert_docling.py` collapses U+2028 too (test 11g;
+  verified on two real Tessent manuals, `--strict` clean); the Docling against
+  prose-path measurement in `references/retrieval-measurement.md`; SKILL.md's
+  prose routing decided for `convert_manual.py`; this file's status. 147
+  tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
+- Compare branches with `origin/main` after `git fetch`, not with a local
+  `main`: a stale local `main` is how this section once listed a merged branch
+  as unmerged.
 
 ### Next, in order
 
-1. **Land the branches.** Open a pull request for `older-editions` against
-   `main`, then one for `docling-decision` (it carries the first branch's
-   commits until that merges).
+1. **Land `docling-decision`**: its pull request against `main`.
 2. **Make the code follow the prose decision** (needs the user's yes; changing
    a default is theirs). `update_corpus.py` still picks `convert_docling.py` for
    prose wherever Docling is installed, and `pick_extractor.py` still names it.
