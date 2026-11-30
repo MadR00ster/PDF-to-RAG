@@ -53,9 +53,11 @@ second thing, and it can only be measured on what they really ask.
 1. **Log.** Start the server with `PDF_TO_RAG_LOG=<file>` in its environment
    (the `env` block of `.vscode/mcp.json` or `.mcp.json`). Each tool call then
    appends a line: when, tool, arguments, the sections returned (by id and by
-   collection, slug and file), characters, latency, errors, the client's name (over stdio) and, over HTTP, a
+   collection, slug and file), characters, latency, errors, the client's name and, over HTTP, a
    `token_id`: the first eight hex characters of the SHA-256 of the bearer
-   token, so one token's calls can be told from another's.
+   token, so one token's calls can be told from another's. Over HTTP the name
+   is the one that token's latest `initialize` gave: a client that has not said
+   hello since the server started has none.
    It is off unless set and writes nothing to stdout. The file holds what people
    searched for, and up to 2,000 characters of any log they pasted into
    `explain_log`: keep it out of version control and shared folders unless
@@ -78,6 +80,8 @@ second thing, and it can only be measured on what they really ask.
    verdict it records whether a gold section was returned by any tool call, so
    a wrong answer is told apart from a retrieval miss, and the tokens used,
    answering and grading apart. It spends tokens on every run: start with
-   `--dry-run` and `--limit 1`. The grader is a model reading a short gold
+   `--dry-run` and `--limit 1`. The runs use none of your Claude Code
+   configuration (no settings, hooks, plugins, CLAUDE.md or memory) unless you
+   pass `--use-my-config`, and `--jobs N` asks N questions at once. The grader is a model reading a short gold
    answer, so read the `unsupported` ones before believing them, as with
    search misses.

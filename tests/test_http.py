@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -190,6 +191,59 @@ class HttpTest(unittest.TestCase):
         (line,) = [json.loads(ln) for ln in open_log.read_text(encoding="utf-8").splitlines()]
         self.assertNotIn("token_id", line)
 
+    def test_59l_a_logged_call_has_the_client_name_its_token_gave_at_initialize(self):
+        """Only `initialize` carries the client's name, and over HTTP each
+        request is a thread of its own, so the name is kept for the token it
+        came with: a later call with that token is logged under it, a token
+        that never said hello has none, and the latest hello wins."""
+        tokens = self.tmp / "tokens59l.txt"
+        tokens.write_text(OTHER + chr(10), encoding="utf-8")
+        log = self.tmp / "tokens59l.jsonl"
+        server = self.start("--token-file", str(tokens), env={"PDF_TO_RAG_TOKEN": TOKEN, "PDF_TO_RAG_LOG": str(log)})
+        ask = {"name": "search_docs", "arguments": {"query": "torque the bolts"}}
+
+        def hello(token: str, name: str) -> None:
+            self.assertEqual(server.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                       "clientInfo": {"name": name}}, token=token)[0], 200)
+
+        def call(token: str, query: str) -> None:
+            self.assertEqual(server.rpc("tools/call", {**ask, "arguments": {"query": query}}, token=token)[0], 200)
+
+        call(TOKEN, "before hello")                       # nobody has said hello yet
+        hello(TOKEN, "client-one")
+        call(TOKEN, "after hello")
+        call(OTHER, "other token, no hello")              # not the first token's client
+        hello(OTHER, "client-two")
+        call(OTHER, "other token, after hello")
+        call(TOKEN, "first token again")
+        hello(TOKEN, "client-one-renamed")
+        call(TOKEN, "after the second hello")
+        lines = {json.loads(ln)["args"]["query"]: json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()}
+        self.assertNotIn("client", lines["before hello"])
+        self.assertEqual(lines["after hello"]["client"], "client-one")
+        self.assertNotIn("client", lines["other token, no hello"], "a call took the name of another token's client")
+        self.assertEqual(lines["other token, after hello"]["client"], "client-two")
+        self.assertEqual(lines["first token again"]["client"], "client-one")
+        self.assertEqual(lines["after the second hello"]["client"], "client-one-renamed")
+
+        # Calls at the same moment each get their own token's name.
+        before = len(log.read_text(encoding="utf-8").splitlines())
+        results: list[str] = []
+
+        def worker(token: str, query: str) -> None:
+            call(token, query)
+            results.append(query)
+        threads = [threading.Thread(target=worker, args=(TOKEN if n % 2 else OTHER, f"race {n}")) for n in range(20)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        racing = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()][before:]
+        self.assertEqual(len(racing), 20)
+        for line in racing:
+            n = int(line["args"]["query"].split()[1])
+            self.assertEqual(line["client"], "client-one-renamed" if n % 2 else "client-two", line)
+
     def test_59b_health_reports_the_index(self):
         server = self.start()
         status, _, body = server.request("GET", "/health", token=None)
@@ -277,7 +331,7 @@ class HttpTest(unittest.TestCase):
         corpus = server_module.Corpus(self.db)
         seen: dict[int, int] = {}
         errors: list[str] = []
-        ready = threading.Barrier(8)
+        ready, finished = threading.Barrier(8), threading.Barrier(8)
 
         def work(n: int) -> None:
             try:
@@ -287,8 +341,11 @@ class HttpTest(unittest.TestCase):
                     count = corpus.db.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
                     assert count > 0
                 assert id(corpus.db) == seen[n], "a thread's connection changed"
+                finished.wait(30)                    # none is closed while another is still counted
             except Exception as exc:               # noqa: BLE001 -- reported below
                 errors.append(f"{n}: {exc!r}")
+            finally:
+                corpus.release()
         threads = [threading.Thread(target=work, args=(n,)) for n in range(8)]
         for t in threads:
             t.start()
@@ -325,7 +382,7 @@ class HttpTest(unittest.TestCase):
         its own client's name on another's line."""
         server = load_script("mcp_server")
         server.CORPUS = server.Corpus(self.db)
-        self.addCleanup(lambda: server.CORPUS._db and server.CORPUS._db.close())
+        self.addCleanup(server.CORPUS.release)
         log = self.tmp / "threads.jsonl"
         server.CALL_LOG = log
         row = lambda n: {"id": n, "collection": "c", "slug": "s", "file": f"docs/s/sections/{n:04d}-x.md"}  # noqa: E731
@@ -343,6 +400,8 @@ class HttpTest(unittest.TestCase):
                 server.record_call("search_docs", {"query": "a"}, text, False, 0.0)
             except Exception as exc:       # noqa: BLE001
                 failures.append(f"a: {exc!r}")
+            finally:
+                server.CORPUS.release()       # a thread that opened a connection closes it
 
         def b() -> None:
             try:
@@ -363,6 +422,32 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(lines["a"]["sections"], [1], "a call lost its sections to another call finishing")
         self.assertEqual(lines["a"]["client"], "client-a")
         self.assertNotIn("client", lines["b"], "a call was given the name of a client that never made it")
+
+    def test_59k_a_request_thread_closes_the_index_connection_it_opened(self):
+        """Every HTTP connection is a thread, and each opens a connection of
+        its own to the index. One left to the garbage collector is a file held
+        open until then, and `ResourceWarning: unclosed database` under
+        python -W default. The warning is printed when the garbage collector
+        gets to the connection, a while after its thread has ended, so the
+        server is run with it turned on, asked often enough for the collector
+        to run, and its output read."""
+        server = self.start(env={"PDF_TO_RAG_TOKEN": TOKEN, "PYTHONWARNINGS": "always::ResourceWarning"})
+        for _ in range(300):
+            status, _, body = server.rpc("tools/call", {"name": "search_docs", "arguments": {"query": "torque the bolts"}})
+            self.assertEqual(status, 200)
+            self.assertIn("result(s) for", body["result"]["content"][0]["text"])
+        time.sleep(1)                         # the threads end after their connections close
+        server.stop()
+        self.assertNotIn("unclosed database", "".join(server.log))
+
+        # release() is safe to call twice, and on a thread that opened nothing.
+        mcp = load_script("mcp_server")
+        corpus = mcp.Corpus(self.db)
+        corpus.release()
+        self.assertIsNotNone(corpus.db)
+        corpus.release()
+        corpus.release()
+        self.assertIsNone(corpus._db)
 
     def test_59g_client_settings_are_printed_without_the_token(self):
         r = subprocess.run([PY, str(SCRIPTS / "mcp_server.py"), "--print-client-config", "https://docs.example.com/mcp",
