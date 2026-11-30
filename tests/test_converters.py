@@ -485,6 +485,87 @@ class ConverterTest(unittest.TestCase):
         self.assertEqual(len(("*" + crumb + "*").splitlines()), 1, "the breadcrumb ended its first line early")
         pdf.close()
 
+    def test_11h_a_heading_the_text_layer_garbled_still_starts_its_entry(self):
+        """tshell-ref 2022.4 writes the heading of "Core Mapping for ATPG and
+        Scan Pattern Retargeting Rules (R Rules)" with letters dropped, so no
+        line was the title, and the first line that was came ten pages on (the
+        running header, alone on a line from then on): the entry before it kept
+        three chunks that were not its own. A heading is looked for on its
+        bookmark's page, by its words and then by nearly its words, before any
+        later page is looked at, and a wrong one is never taken."""
+        cm = load_script("convert_manual")
+        title = "Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)"
+        # The page as pymupdf4llm gave it (lines copied from tshell_ref_2022_4.pdf, page 3514).
+        page = ("Design Rule Checking **Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)** \n\n"
+                "#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** **<u>g g ( )</u>** \n\n"
+                "Prior to performing core mapping for ATPG and scan pattern retargeting, check the rules. \n")
+        garbled = page.index("####")
+        self.assertEqual(cm.find_heading(page, 0, len(page), title, set()), garbled)
+        # Exactly the title wins over a line that is only like it.
+        exact = page + f"\n## **{title}**\n"
+        self.assertEqual(cm.find_heading(exact, 0, len(exact), title, set()), exact.index(f"\n## **{title}") + 1)
+        # The running header holds the title and more: it is not the heading.
+        header_only = page.replace(page[garbled:page.index("Prior to")], "")
+        self.assertIsNone(cm.find_heading(header_only, 0, len(header_only), title, set()))
+        # A line that is another bookmark's exact title is never this one's, however alike.
+        edt = "set_edt_options"
+        other = "## **set_edt_option**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(other, 0, len(other), edt, {cm.heading_key("set_edt_option")}))
+        self.assertEqual(cm.find_heading(other, 0, len(other), edt, set()), 0, "the test's near miss is not near")
+        # Short titles are exact or nothing: R1 and R2 are entries of their own.
+        r1 = "###### **R1**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(r1, 0, len(r1), "R2", set()))
+        # Two different lines equally near: no owner is guessed.
+        twice = ("#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** \n\nx \n\n"
+                 "#### **Core Mapping for ATPG and Scan Pattern Retarg etin Rules R Rules** \n")
+        self.assertIsNone(cm.find_heading(twice, 0, len(twice), title, set()))
+
+    def test_11i_the_entry_after_a_garbled_heading_owns_its_own_pages(self):
+        """The same, through the reference converter. Page 3 is where the
+        R Rules bookmark points, its heading garbled; page 4 sets the title
+        in bold on a line of its own, the shape that used to be taken for it."""
+        doc = pymupdf.open()
+        toc = [[1, "Design Rules", 1], [2, "Procedure Rules (P Rules)", 1],
+               [2, "Core Mapping for Scan Retargeting Rules (R Rules)", 3]]
+
+        def page_of(heading: str, body: list[str], header: str | None = None, bold_title: bool = False):
+            pg = doc.new_page()
+            pg.insert_text((72, 40), header or "Design Rule Checking", fontsize=8)
+            y = 72
+            if heading:
+                pg.insert_text((72, y), heading, fontsize=20)
+                y += 36
+            if bold_title:
+                pg.insert_text((72, y), "Core Mapping for Scan Retargeting Rules (R Rules)", fontsize=11, fontname="hebo")
+                y += 24
+            for line in body:
+                pg.insert_text((72, y), line, fontsize=11)
+                y += 18
+        page_of("Design Rules", ["This chapter lists the design rules of the flow."])
+        page_of("", ["P1 checks that every procedure is defined before it is called.", "marker-p1-last."])
+        page_of("Core Mapping for Scan Retar etin Rules R Rules",
+                ["R1 checks that core mapping is done before retargeting.", "marker-r1-first."],
+                header="Design Rule Checking Core Mapping for Scan Retargeting Rules (R Rules)")
+        page_of("", ["R2 checks the pin mapping of the core.", "marker-r2-later."], bold_title=True)
+        doc.set_toc(toc)
+        coll = self.tmp / "GarbledHeading"
+        (coll / "docs").mkdir(parents=True)
+        pdf = coll / "rules.pdf"
+        doc.save(str(pdf))
+        doc.close()
+        r = run("rebuild_reference.py", str(pdf), "--title", "Rules Manual", "--slug", "rules", "--command-level", "2")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        m = self.manifest_of(coll, "rules")
+        owner = {}
+        for sec in m["sections"]:
+            body = (coll / "docs" / "rules" / sec["file"]).read_text(encoding="utf-8")
+            for marker in ("marker-p1-last", "marker-r1-first", "marker-r2-later"):
+                if marker in body:
+                    owner[marker] = sec["command"]
+        self.assertEqual(owner, {"marker-p1-last": "Procedure Rules (P Rules)",
+                                 "marker-r1-first": "Core Mapping for Scan Retargeting Rules (R Rules)",
+                                 "marker-r2-later": "Core Mapping for Scan Retargeting Rules (R Rules)"})
+
     def test_11e_a_run_of_one_line_headings_is_one_chunk(self):
         """A slide-like page sets each caption in a larger font, which the
         extractor writes as a heading, and every one was a cut: bsdxg came out

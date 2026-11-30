@@ -287,11 +287,14 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   and no session is kept); it has a `token_id` instead.
 - Converting ten older editions (2026-11-13, `--prose-converter
   convert_manual`; `references/retrieval-measurement.md`, "The ten older
-  editions") showed three code issues: `check_corpus.py --strict` FAILs
-  `tshell-ref-2022-4` (3 chunks of the "Core Mapping ... (R Rules)" section are
-  owned by the rule section before it, because the PDF's text writes that
-  heading garbled); the index shifts BM25 scores of current editions by adding
-  chunks of older ones (8 of 146 questions changed rank, none from an older
-  edition); and the older reference editions keep page furniture the current
-  one lost (`<mark>NNNN</mark>` page labels, "Command Dictionary (...) name"
-  footers), which `compare_versions` shows as differences.
+  editions") showed three code issues. The first, `check_corpus.py --strict`
+  failing `tshell-ref-2022-4` because three chunks of the "Core Mapping ... (R
+  Rules)" section were owned by the rule section before it (the PDF's text
+  writes that heading garbled), is fixed: an entry's heading is looked for on
+  its bookmark's page, nearly-matching words included, before any later page
+  (`convert_manual.find_heading`, tests 11h, 11i). Still open: the index shifts
+  BM25 scores of current editions by adding chunks of older ones (8 of 146
+  questions changed rank, none from an older edition); and the older reference
+  editions keep page furniture the current one lost (`<mark>NNNN</mark>` page
+  labels, "Command Dictionary (...) name" headers), which `compare_versions`
+  shows as differences.

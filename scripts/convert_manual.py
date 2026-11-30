@@ -57,6 +57,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import difflib
 import json
 import re
 import sys
@@ -234,6 +235,59 @@ def title_key(text: str) -> str:
     t = ec.strip_emphasis(re.sub(r"\s*\((?:intro|cont\.)\)\s*$", "", text))
     t = re.sub(r"^(?:chapter|appendix|section)\s+\w{1,4}\s*[:.]?\s+|^\d+(?:\.\d+)*\.?\s+", "", t.strip(), flags=re.I)
     return re.sub(r"\s+", " ", t).strip().lower()
+
+
+# How alike a heading and its bookmark's title must be for the heading to stand
+# for the entry when the two are not the same words. A text layer can write a
+# title with letters dropped ("Retar etin Rules R Rules" for "Retargeting Rules
+# (R Rules)", the missing letters left in an underline tag), which is 0.96 by
+# difflib's ratio on heading_key; the page's running header, which holds the whole title
+# and more, is 0.86, and the next sibling's title is under 0.6.
+LOOSE_HEADING = 0.9
+# A title shorter than this is matched exactly or not at all: "R1" and "R2",
+# "K25" and "K26", are 0.67 alike and are different entries.
+LOOSE_MIN_KEY = 10
+
+
+def heading_key(text: str) -> str:
+    """A heading or a bookmark title as the letters and digits it spells."""
+    return re.sub(r"[^a-z0-9]+", "", ec.TAG_RE.sub("", ec.strip_emphasis(text)).lower())
+
+
+def find_heading(full_md: str, start: int, end: int, entry: str, other_titles: set[str]) -> int | None:
+    """Offset of the line in full_md[start:end] that is the heading of the TOC
+    entry `entry`, or None.
+
+    Exactly that title on a line of its own is the heading. Failing that, a
+    heading-shaped line (`#` marks, or bold) whose words are all but the same as
+    the title's: the text layer's own mangling of it. Never a line that is
+    exactly another bookmark's title (`other_titles`, as heading_key), and
+    never when two different lines are equally near: a heading taken for the
+    wrong entry gives the entry before it text that is not its own, or none.
+    Short titles are matched exactly only (LOOSE_MIN_KEY)."""
+    exact = re.compile(r"^[#*_ \t]*" + re.escape(entry) + r"[*_ \t]*$", re.M).search(full_md, start, end)
+    if exact:
+        return exact.start()
+    own = heading_key(entry)
+    if len(own) < LOOSE_MIN_KEY:
+        return None
+    near: dict[str, tuple[float, int]] = {}
+    for line in re.finditer(r"^[^\n]+$", full_md[start:end], re.M):
+        text = line.group(0)
+        if not ec.HEADING_LINE_RE.match(text):
+            continue
+        key = heading_key(text)
+        if key in other_titles or abs(len(key) - len(own)) > 0.2 * len(own):
+            continue
+        ratio = difflib.SequenceMatcher(None, key, own).ratio()
+        if ratio >= LOOSE_HEADING and (key not in near or ratio > near[key][0]):
+            near[key] = (ratio, start + line.start())
+    if not near:
+        return None
+    ranked = sorted(near.values(), key=lambda x: (-x[0], x[1]))
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < 0.02:
+        return None
+    return ranked[0][1]
 
 
 def pack_small(spans: list[Span], toc_titles: set[str] | None = None) -> list[Span]:
@@ -516,13 +570,27 @@ def convert_reference(plan: editions.Plan, title: str, command_level: int | None
     for i, num in enumerate(page_numbers):
         page_index.setdefault(num, i)
 
+    toc_keys = {heading_key(t) for _l, t, _p in toc if (t or "").strip()}
+
     def entry_offset(page: int, entry: str, floor: int) -> int:
         """Offset where a TOC entry starts: its page, refined to the line
         naming it when that can be found (two entries can share a page, and
-        page granularity alone would merge them)."""
+        page granularity alone would merge them).
+
+        The bookmark's page is the evidence, so the heading is looked for on
+        that page first, by its words and then by nearly its words
+        (find_heading). Only where the page has neither is the nearest exact
+        heading in the pages after it taken, as it always was: a text layer
+        that writes the heading garbled left the first such line a page
+        or ten later, and the entry before it kept the text in between."""
         idx = page_index.get(page)
         base = page_starts[idx] if idx is not None else floor
         base = max(base, floor)
+        if idx is not None:
+            page_end = page_starts[idx + 1] if idx + 1 < len(page_starts) else len(full_md)
+            hit = find_heading(full_md, base, page_end, entry, toc_keys - {heading_key(entry)})
+            if hit is not None:
+                return hit
         window_end = min(len(full_md), base + 40000)
         pat = re.compile(
             r"^[#*_ \t]*" + re.escape(entry) + r"[*_ \t]*$", re.M
