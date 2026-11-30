@@ -91,7 +91,8 @@ def assess(doc) -> dict:
     """The verdict report() prints, as data, for a caller that acts on it
     (update_corpus.py): `verdict` is "no-text", "no-toc", "prose", "reference"
     or "mixed"; `converter` is the script named for it, or None where this
-    names none (prose: convert_manual.py, whose `--shape prose` the caller adds); `picked` is the level rebuild_reference.py would take for a
+    names none (prose: convert_manual.py, whose `--shape prose` the caller
+    adds); `picked` is the level rebuild_reference.py would take for a
     reference or mixed document, beside `level`, the one found here."""
     toc = doc.get_toc()
     pages = doc.page_count

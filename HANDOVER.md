@@ -30,7 +30,8 @@ Updated 2026-11-30.
   Docling is missing); `pick_extractor.py` names `convert_manual.py --shape
   prose` and then `enrich_chunks.py` for prose, with `convert_docling.py` as the
   fallback; test 53n; `MANUAL` is gone from `test_update.py`, since the default
-  no longer depends on the machine. 148 tests, 1 skipped; `flake8 --select=F` clean (2026-11-30).
+  no longer depends on the machine. 148 tests, 1 skipped; `flake8 --select=F`
+  clean (2026-11-30).
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.

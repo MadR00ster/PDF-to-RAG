@@ -19,6 +19,7 @@ from _support import (SCRIPTS, WS, gadget_fixture, load_script, mixed_fixture, p
                       reference_fixture, run, tcl_reference_fixture, write_pdf)
 import pymupdf  # noqa: E402
 
+
 def titled(path: Path, write, title: str) -> None:
     """A fixture PDF whose metadata carries `title` and whose first page
     prints it, the way a vendor's PDF does."""

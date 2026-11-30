@@ -177,7 +177,8 @@ confirm, a mixed or unclear document shape, or a prose manual given
 `convert_docling.py` while Docling is not installed. Prose goes through
 `convert_manual.py` unless told otherwise; `--prose-converter convert_docling`
 (or `"converter"` in `--titles`) names the fallback for a document the light
-path fails `check_corpus.py --strict` on. Give those decisions in a JSON file passed with `--titles` and run it again:
+path fails `check_corpus.py --strict` on. Give those decisions in a JSON file
+passed with `--titles` and run it again:
 
 ```json
 {"guide.pdf": "Widget User Guide",
