@@ -793,7 +793,7 @@ def refresh_status(rep: Report) -> None:
     holding PDFs included: STATUS.md says where the corpus stands, and that is
     most worth reading when the run did not finish. A page that cannot be
     written is a note in the report, not a change of the run's exit status."""
-    code, tail = run_step([PY, script("corpus_status.py"), str(rep.root)])
+    code, tail = run_step([PY, script("corpus_status.py"), str(rep.root), "--db", str(rep.db)])
     if code != 0:
         rep.notes.append(f"STATUS.md was not refreshed: corpus_status.py exited {code}"
                          + (f": {tail[-1][:160]}" if tail else ""))

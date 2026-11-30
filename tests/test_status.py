@@ -399,6 +399,48 @@ class StatusTest(unittest.TestCase):
         # A corpus whose root is its one collection is fine.
         self.assertTrue((self.status(self.corpus("t62k-ok")) or "").startswith("# Corpus status:"))
 
+    def test_62m_the_page_describes_the_index_that_was_served_or_built(self):
+        # An index --out put inside the corpus, served by the .vscode config the build writes.
+        root = self.corpus("t62m-inside")
+        (root / "mcp-index.sqlite3").unlink()
+        (root / "indexes").mkdir()
+        r = run("build_search_db.py", str(root), "--out", str(root / "indexes" / "x.sqlite3"), "--emit-vscode-config")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = (root / "STATUS.md").read_text(encoding="utf-8")
+        self.assertIn("- File: indexes/x.sqlite3", text)
+        self.assertIn("- State: up to date", text)
+        self.assertNotIn("No index", text, "the page looked for the default index and found none")
+        self.assertNotIn("Index: none built yet", text)
+
+        # One outside the corpus is said to be, with no path to it.
+        root = self.corpus("t62m-outside")
+        (root / "mcp-index.sqlite3").unlink()
+        outside = self.tmp / "t62m-outside.sqlite3"
+        r = run("build_search_db.py", str(root), "--out", str(outside), "--emit-vscode-config")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = (root / "STATUS.md").read_text(encoding="utf-8")
+        self.assertIn("- File: outside the corpus", text)
+        self.assertIn("- State: up to date", text)
+        self.assertNotIn("t62m-outside.sqlite3", text)
+        self.assertNotIn(str(self.tmp), text)
+
+        # update_corpus.py --db describes the file it replaced.
+        root = self.corpus("t62m-update")
+        db = root / "custom.sqlite3"
+        shutil.copy(root / "mcp-index.sqlite3", db)
+        (root / "mcp-index.sqlite3").unlink()
+        r = run("update_corpus.py", str(root), "--db", str(db))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        text = (root / "STATUS.md").read_text(encoding="utf-8")
+        self.assertIn("- File: custom.sqlite3", text)
+        self.assertNotIn("Index: none built yet", text)
+
+        # A --db that is not there is said, not mistaken for the default.
+        r = run("corpus_status.py", str(root), "--db", str(root / "nope.sqlite3"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("No index: the one named with --db (nope.sqlite3) does not exist.",
+                      (root / "STATUS.md").read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

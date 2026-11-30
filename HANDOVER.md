@@ -87,7 +87,9 @@ settled by the planner under the user's standing instruction.
   step is a note in the report, not a change of exit status.
   `build_search_db.py` runs it after writing the index the corpus serves,
   decided by `copy_serves(root, out_path)`, the same test as for the server
-  copy; `--no-status` skips it. `index meta` gained one key, `code_commit`
+  copy; `--no-status` skips it. Both pass the index they served or built as
+  `--db`, so the page describes that file: named relative to the corpus root,
+  or "outside the corpus" with no path (test 62m). `index meta` gained one key, `code_commit`
   (the short commit of the scripts' checkout, "" without git).
 - **Decisions, and why:**
   - (a) One `STATUS.md` at the corpus root only. Each collection already has
@@ -198,7 +200,7 @@ settled by the planner under the user's standing instruction.
   56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
-  62–62l `corpus_status.py`, STATUS.md and the `code_commit` meta key.
+  62–62m `corpus_status.py`, STATUS.md and the `code_commit` meta key.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
@@ -269,8 +271,6 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- `STATUS.md` describes only `<root>/mcp-index.sqlite3`, so an index named with
-  `update_corpus.py --db` is not described.
 - `STATUS.md`'s staleness looks only at manifests, not `figures.json` or
   `current_versions.json`; `update_corpus.py`'s `sources` comparison is the
   exact one.
