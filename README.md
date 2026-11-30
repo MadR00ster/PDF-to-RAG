@@ -248,7 +248,7 @@ no document accounts for), the search index (when and from which scripts commit
 it was built, its search flags, and whether it is **stale**: a manifest newer
 than it, or a document on disk it lacks or one it holds that is gone), and the
 checker's failures and warnings. It holds relative paths only and is sorted, so
-two runs on an unchanged corpus differ in one line, the time. `update_corpus.py`
+a run on an unchanged corpus leaves the file untouched. `update_corpus.py`
 rewrites it as the last step of every real run, including one that stopped or
 holds PDFs; `build_search_db.py` rewrites it after writing the index the corpus
 serves (never for a scratch build or `update_corpus.py`'s candidate;

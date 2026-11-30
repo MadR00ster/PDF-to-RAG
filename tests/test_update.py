@@ -122,11 +122,7 @@ class UpdateTest(unittest.TestCase):
         r = run("update_corpus.py", str(root))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Index: unchanged", r.stdout)
-        # STATUS.md is rewritten by every real run (its time changes), and is the one file that is.
-        self.assertTrue((root / "STATUS.md").is_file())
-        self.assertEqual({k: v for k, v in tree(root).items() if k != "STATUS.md"},
-                         {k: v for k, v in before.items() if k != "STATUS.md"},
-                         "a run with nothing to do changed files")
+        self.assertEqual(tree(root), before, "a run with nothing to do changed files")
 
         # The decision, once given, converts the PDF that waited.
         titles = self.tmp / "t53-titles.json"

@@ -36,7 +36,7 @@ Updated 2026-11-30.
   must land first): `scripts/corpus_status.py` and `STATUS.md` (design and
   decisions below), the `code_commit` key in the index's `meta` table, and
   `editions.layout_problem`, the corpus-root refusal `update_corpus.py` and
-  `corpus_status.py` share. Tests 62–62k.
+  `corpus_status.py` share. Tests 62–62l.
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
@@ -83,9 +83,11 @@ settled by the planner under the user's standing instruction.
   has only a command line, and must import nothing from `scripts/`.
 - **Rules:** relative paths only (the `meta` `root` value is never printed, and
   the page is scrubbed of the corpus's own path); everything sorted, so two
-  runs on an unchanged corpus differ only in the "Generated" line (test 62e).
-  `update_corpus.py` rewrites the file on every run, so test 53 ignores it
-  when it checks that a run with nothing to do wrote nothing else.
+  runs on an unchanged corpus render the same text apart from the "Generated"
+  line (test 62e). **A run that changes nothing writes nothing:** if the file
+  exists and its text equals the new text apart from that line, it is left
+  untouched, mtime included, since the corpus syncs over OneDrive and test 53
+  pins that a no-op run touches no file (test 62l).
 - **Writers:** `update_corpus.py` runs it last in every run that is not
   `--dry-run`, including one that holds PDFs or stops, and a failure of the
   step is a note in the report, not a change of exit status.
@@ -106,12 +108,6 @@ settled by the planner under the user's standing instruction.
     `update_corpus.py`'s candidate: that is the server-copy lesson under
     "Things learned the hard way" again, and the page would describe an index
     nobody serves.
-- **Not done:** the page reads `<root>/mcp-index.sqlite3` only; an index
-  elsewhere (`update_corpus.py --db`) is not described. A figures or
-  `current_versions.json` change newer than the index does not mark it stale
-  (only manifests do); `update_corpus.py`'s own `sources` comparison is the
-  exact one.
-
 - The October 2026 review (`IMPROVEMENT.md`) and the plan that carried it out
   (`TODO.md`, tasks T01–T26) are finished and were deleted on 2026-11-09. Read
   them in git history at `935af75`. What they left open is under "Open work"
@@ -205,7 +201,7 @@ settled by the planner under the user's standing instruction.
   56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
-  62–62k `corpus_status.py`, STATUS.md and the `code_commit` meta key.
+  62–62l `corpus_status.py`, STATUS.md and the `code_commit` meta key.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
@@ -273,6 +269,12 @@ measured.
 ### Known issues
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
+
+- `STATUS.md` describes only `<root>/mcp-index.sqlite3`, so an index named with
+  `update_corpus.py --db` is not described.
+- `STATUS.md`'s staleness looks only at manifests, not `figures.json` or
+  `current_versions.json`; `update_corpus.py`'s `sources` comparison is the
+  exact one.
 
 - Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
   database` lines: a test (or the code it drives) opens a SQLite connection and
