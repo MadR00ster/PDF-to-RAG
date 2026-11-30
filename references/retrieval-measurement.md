@@ -1009,6 +1009,47 @@ branch: header lines 121 to 0 in both editions; the P and R rules excerpt
 fails `--strict` with `main` (`entity-contradicts-pages` x3) and is clean with
 the branch.
 
+### The furniture changes against search, on the production copy (2026-12-01)
+
+The running-header rule works on every document, not only the two editions
+above, so it was run over the whole production copy (34 documents, 26,491
+chunks; `bakeoff-docling\corpus` copied twice into the scratch folder, nothing
+written to it). A: `main`'s `enrich_chunks.py`; B: the branch's; each run over
+every document, the rest of the code the same (both indexes built with the
+branch's `build_search_db.py`). `main`'s enrich is a no-op on `vcs` (the 446
+chunks come out byte for byte as they went in) but not on the others (it
+changes 4,552 chunks of the copy), so A is the baseline, not the copy itself.
+
+Seven documents differ between A and B, 1,354 lines stripped in all:
+
+| document | chunks changed | lines stripped | kind (sample) |
+|---|---|---|---|
+| etassemblereference-2021-2 | 356 of 518 | 700 | `**<mark>354</mark>**`, "Cell Library File **Usage**" |
+| tessentmbist-useref-2025-2 | 136 of 549 | 219 | "Reference for Algorithm Wrapper Contents **MicroProgram**" |
+| tshell-ijtag-user-2022-4 (older edition) | 72 of 75 | 211 | `**<mark>191</mark>**` |
+| tessent-diagnosis-user-2025-2 | 70 of 396 | 93 | "Tessent Diagnosis Server add_analyzer" |
+| tshell-siliconinsight-2025-2 | 63 of 335 | 84 | "Custom Test Flows evaluate_instrument_callback" |
+| tsi-usage-ref-2025-2 | 28 of 231 | 28 | "Setting Up Tessent SiliconInsight ATE **ETA_PINMAP_FILE**" |
+| vcs | 12 of 446 | 19 | "Support for VHDL 2002, 2008 and 2019 24-62" |
+
+Every sample of five per document (35 lines) is a page header or a page label.
+`vcs`'s are "chapter title, page label" footers (the rule reads the label as
+the changing last word).
+
+`eval_search.py` on `H:\Playground\eval\questions.jsonl` (146 questions),
+A against B:
+
+| | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|
+| A (`main`) | 73% | 90% | 93% | 94% | 0.817 |
+| B (branch) | 74% | 89% | 93% | 94% | 0.820 |
+
+Two questions moved, one rank each: f02 (the SynchronizerCell, in
+`etassemblereference-2021-2`) 2 to 1; q05 (the physical package pin, answered in
+`bsdxg-q-2019-12`, which the change did not touch) 3 to 4, which is the shift in
+the collection's statistics and the one hit@3 lost. No hit@5 was lost. The
+acceptance rule was no hit@5 loss and at most two one-rank moves either way.
+
 ### Search: the current editions moved
 
 `eval_search.py --compare` of the Part 1 index against the index with the ten

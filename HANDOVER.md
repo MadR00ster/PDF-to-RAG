@@ -295,3 +295,14 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   length), so the current editions score as they would without the older ones;
   older editions stay searchable when a call names them. Measure with
   `eval_search.py --compare` before and after.
+- The reference converter's fallback can still take a later running header as
+  an entry's start: where an entry's heading is on its bookmark's page neither
+  exactly nor nearly, `convert_manual.convert_reference` takes the first line
+  that is exactly the title up to 40,000 characters on, as it always did. Kept
+  (the planner, 2026-12-01): dropping it changes owners in existing indexes and
+  nothing measured it.
+- "Note - Viewing PDF files within a web browser causes some links not to
+  function. Use HTML for full navigation." is on every page of the Tessent
+  manuals (2022.4 and the current ones) and is kept in their chunks: the
+  furniture pass drops a repeated line only when it is the title, "Feedback", a
+  page label or a running header.
