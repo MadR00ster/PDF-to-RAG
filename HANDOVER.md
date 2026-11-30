@@ -12,49 +12,43 @@ Updated 2026-11-30.
   it (the user's OneDrive production copy, the `H:\Playground` work copies) are
   not this repo's work; do not plan reconversions or production updates here.
   A corpus is only a place to measure the code on.
-- `main` has every merged pull request up to #22. `older-editions`
-  (`backfill_pages.py`, the ten older editions measured, two fixes:
-  `convert_manual.py` collapses U+2028 in bookmark titles; `compare_versions`
-  ignores heading levels and list markers) merged as #22 on 2026-11-12.
-- The one branch not yet in `main` is `docling-decision`: `outline()` shared
-  in `_common.py` so `convert_docling.py` collapses U+2028 too (test 11g;
-  verified on two real Tessent manuals, `--strict` clean); the Docling against
-  prose-path measurement in `references/retrieval-measurement.md`; SKILL.md's
-  prose routing decided for `convert_manual.py`; this file's status. 147
-  tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
-- The branch `prose-default` stacks on `docling-decision` (its pull request
-  must land first): the code now follows the prose decision.
-  `update_corpus.py` converts prose with `convert_manual.py` whether or not
-  Docling is installed (`convert_docling.py` only where `--titles`,
-  `--prose-converter` or the manual's other editions name it, and a hold where
-  Docling is missing); `pick_extractor.py` names `convert_manual.py --shape
-  prose` and then `enrich_chunks.py` for prose, with `convert_docling.py` as the
-  fallback; test 53n; `MANUAL` is gone from `test_update.py`, since the default
-  no longer depends on the machine. 148 tests, 1 skipped; `flake8 --select=F`
-  clean (2026-11-30).
-- The branch `corpus-status` stacks on `prose-default` (both pull requests
-  must land first): `scripts/corpus_status.py` and `STATUS.md` (design and
-  decisions below), the `code_commit` key in the index's `meta` table, and
-  `editions.layout_problem`, the corpus-root refusal `update_corpus.py` and
-  `corpus_status.py` share. Tests 62–62l.
+- `main` has every merged pull request up to #23 (`docling-decision`:
+  `outline()` shared in `_common.py` so `convert_docling.py` collapses U+2028
+  too, test 11g; the Docling against prose-path measurement; SKILL.md's prose
+  routing decided for `convert_manual.py`). `older-editions` merged as #22 on
+  2026-11-12.
+- #24 (`prose-default`) was opened with `docling-decision` as its base and
+  merged there, not into `main`. #25 carries the same two commits to `main`:
+  the code follows the prose decision. `update_corpus.py` converts prose with
+  `convert_manual.py` whether or not Docling is installed (`convert_docling.py`
+  only where `--titles`, `--prose-converter` or the manual's other editions
+  name it, and a hold where Docling is missing); `pick_extractor.py` names
+  `convert_manual.py --shape prose` and then `enrich_chunks.py`, with
+  `convert_docling.py` as the fallback; test 53n.
+- #26 (`corpus-status`, against `main`, stacked on #25):
+  `scripts/corpus_status.py` and `STATUS.md` (design and decisions below), the
+  `code_commit` key in the index's `meta` table, and `editions.layout_problem`,
+  the corpus-root refusal `update_corpus.py` and `corpus_status.py` share.
+  Tests 62–62l; 160 tests. The full suite last ran before `6e9012d`, with
+  159 tests, 1 skipped; `test_status` and `test_update` were re-run after it.
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
 
 ### Next, in order
 
-1. **Land `docling-decision`**: its pull request against `main`.
-2. ~~Make the code follow the prose decision.~~ Done on `prose-default`.
+1. ~~Land `docling-decision`.~~ Merged as #23.
+2. ~~Make the code follow the prose decision.~~ Done in #25.
    `convert_manual` is the default prose converter in `update_corpus.py` and
    `pick_extractor.py`; `--prose-converter convert_docling` stays as the
    fallback for a document whose prose path fails `check_corpus.py --strict`.
    Decided 2026-11-30 by the planner under the user's standing instruction;
    measurement: `references/retrieval-measurement.md`, "Docling against the
    prose path".
-3. ~~`STATUS.md` in the corpus output folder.~~ Done on `corpus-status`
-   (asked by the user 2026-11-28; what was built is below). Stacked on
-   `prose-default`, because it edits `update_corpus.py` and this file.
-4. The `--ident-index` decision (below, under "Open work").
+3. ~~`STATUS.md` in the corpus output folder.~~ Done in #26 (asked by the
+   user 2026-11-28; what was built is below).
+4. ~~The `--ident-index` decision.~~ Kept off, by the user, 2026-11-30 (under
+   "Open work").
 
 ### `STATUS.md` for a corpus (built on `corpus-status`)
 
@@ -127,6 +121,9 @@ settled by the planner under the user's standing instruction.
    numbers).
 2. Work on a branch and open a pull request against `main`. CI runs Linux and
    Windows, Python 3.10 and 3.13. A red cell, Windows included, is yours to fix.
+   Every pull request's base is `main`, even when its branch starts from one
+   not merged yet: say "stacked on #N" in the description instead. A pull
+   request based on another branch merges into that branch (#24 did).
 3. A bug fix comes with a test that fails without it. Show that it fails:
    stash `scripts/` (`git stash push -- scripts`), run the new test, pop.
 4. Never write a measurement you did not take. Steps that need the user's
@@ -254,8 +251,10 @@ fill one in with a number you did not measure.
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
-One decision waits: whether `--ident-index` becomes a default (measured
-2026-11-12, see `references/retrieval-measurement.md`).
+`--ident-index` stays off (the user, 2026-11-30). Measured 2026-11-12 it
+moved one question of 146 (q74, 2 to 1), and the 2026-11-28 measurement showed
+that one or two rank changes happen from adding chunks alone. Measure it again
+when there are `real` questions, asked by someone who had not read the answer.
 
 The prose routing is decided (2026-11-28): `convert_manual.py --shape prose`
 and `enrich_chunks.py` are the default, `convert_docling.py` a fallback for a
