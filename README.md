@@ -18,6 +18,7 @@ own.
 ```
 <corpus>/
   mcp-index.sqlite3                one full-text search index for the corpus
+  STATUS.md                        generated: what the corpus holds and whether it is healthy
   <collection>/                    e.g. one folder per vendor
     new_docs/                      put new PDFs here
     source/                        PDFs that have been converted
@@ -228,6 +229,7 @@ Build the search index and connect an editor:
 ```bash
 python scripts/build_search_db.py --root my-corpus --emit-vscode-config
 python scripts/mcp_smoke_test.py --db my-corpus/mcp-index.sqlite3
+python scripts/corpus_status.py my-corpus
 ```
 
 The first command also copies `mcp_server.py` into `my-corpus/` and writes
@@ -236,6 +238,23 @@ can be synced to another machine and served there with nothing but Python. For
 another client, register the command `python my-corpus/mcp_server.py` as a
 stdio server; it reads the index beside it. The index is a snapshot: rebuild it
 after any conversion, which also refreshes the server copy.
+
+`STATUS.md` at the corpus root is a generated page for someone who opens the
+folder on another host, or a teammate, and has no tools to run. Per collection
+it has a table with one row per document (version, current or superseded,
+converter, chunks, share of chunks with pages, figures, the checker's status),
+what is waiting (PDFs in `new_docs/`, PDFs set aside in `superseded.json`, PDFs
+no document accounts for), the search index (when and from which scripts commit
+it was built, its search flags, and whether it is **stale**: a manifest newer
+than it, or a document on disk it lacks or one it holds that is gone), and the
+checker's failures and warnings. It holds relative paths only and is sorted, so
+two runs on an unchanged corpus differ in one line, the time. `update_corpus.py`
+rewrites it as the last step of every real run, including one that stopped or
+holds PDFs; `build_search_db.py` rewrites it after writing the index the corpus
+serves (never for a scratch build or `update_corpus.py`'s candidate;
+`--no-status` skips it). `corpus_status.py <corpus>` runs it alone, `--pdf`
+samples PDF content too, and `--eval-result run.json` (from `eval_search.py
+--json`) adds the scores, which appear nowhere else on the page. Do not edit it.
 
 `convert_manual.py` puts a page range on every chunk of a prose manual, and is
 the default for prose: with `enrich_chunks.py` it passed `check_corpus.py
@@ -283,6 +302,7 @@ useless fragments.
 | `editions.py` | list editions and pins; add versions to an older corpus; move its PDFs into `source/` |
 | `check_corpus.py` | check any converted document against the output contract |
 | `build_search_db.py` | corpus to one SQLite FTS5 index |
+| `corpus_status.py` | write `STATUS.md` at the corpus root: documents, what waits, the index and whether it is stale, what the checker found |
 | `export_chunks.py` | every chunk as one JSON line, for a vector store or another pipeline |
 | `mcp_server.py`, `mcp_smoke_test.py` | serve the index; test the server end to end |
 | `sample_sections.py`, `eval_search.py` | build a question set; score search against it |
