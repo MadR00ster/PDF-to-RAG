@@ -172,15 +172,29 @@ class TriageTest(unittest.TestCase):
 
 
 STUB = r"""
-import json, os, subprocess, sys
+import atexit, json, os, subprocess, sys, time
 argv = sys.argv[1:]
 prompt = sys.stdin.read()
+started = time.time()
+KEEP = ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_CLAUDE_MDS")
+
+
+def note_times():
+    with open(os.path.join(os.environ["STUB_RECORD"], f"times-{os.getpid()}.jsonl"), "w", encoding="utf-8") as f:
+        f.write(json.dumps({"grading": "You are grading" in prompt, "t0": started, "t1": time.time()}) + "\n")
+
+
+atexit.register(note_times)
 try:
     cfg = json.load(open(argv[argv.index("--mcp-config") + 1]))["mcpServers"]
 except (ValueError, KeyError):
     cfg = {}
-with open(os.path.join(os.environ["STUB_RECORD"], "calls.jsonl"), "a", encoding="utf-8") as f:
-    f.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "prompt": prompt, "servers": sorted(cfg)}) + "\n")
+# One file to a process: runs asked at once must not write one file at the same moment.
+with open(os.path.join(os.environ["STUB_RECORD"], f"calls-{os.getpid()}.jsonl"), "w", encoding="utf-8") as f:
+    f.write(json.dumps({"argv": argv, "cwd": os.getcwd(), "prompt": prompt, "servers": sorted(cfg), "t0": started,
+                        "env": {k: os.environ.get(k) for k in KEEP}}) + "\n")
+if os.environ.get("STUB_SLEEP") and "You are grading" not in prompt:
+    time.sleep(float(os.environ["STUB_SLEEP"]))
 
 
 def usage(i, o, cr, cw):
@@ -237,6 +251,8 @@ class AnswersTest(unittest.TestCase):
     def tearDownClass(cls):
         cls._tmp.cleanup()
 
+    stub_env: dict = {}
+
     def questions(self, db: Path, name: str) -> Path:
         prose = section_files(db, "prose")
         rows = [
@@ -264,13 +280,15 @@ class AnswersTest(unittest.TestCase):
                    "ERROR": "FAIL"}
         env = {**os.environ, "STUB_RECORD": str(record), "STUB_ANSWERS": json.dumps(answers)}
         env.pop("PDF_TO_RAG_LOG", None)
+        for key in ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "CLAUDE_CODE_DISABLE_CLAUDE_MDS"):
+            env.pop(key, None)
+        env.update(self.stub_env)
         out = self.tmp / f"{name}.json"
         r = subprocess.run([PY, str(SCRIPTS / "eval_answers.py"), "--db", str(db), "--questions", str(questions),
                             "--claude", PY, "--claude-arg", str(self.stub), "--json", str(out), *extra],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
-        calls = []
-        if (record / "calls.jsonl").is_file():
-            calls = [json.loads(x) for x in (record / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+        calls = sorted((json.loads(x) for f in record.glob("calls-*.jsonl")
+                        for x in f.read_text(encoding="utf-8").splitlines()), key=lambda c: c["t0"])
         return r, calls, out
 
     def test_56_questions_are_answered_graded_and_counted(self):
@@ -335,6 +353,92 @@ class AnswersTest(unittest.TestCase):
         r, calls, _ = self.evaluate(db, questions, "--ids", "t3,t4", "--limit", "1", "--dry-run", name="ids")
         self.assertIn("1 question(s) to run", r.stdout)
         self.assertIn("what about drift", r.stdout)
+
+    def test_56d_a_run_sees_none_of_the_users_claude_configuration_unless_asked(self):
+        db = WS.index()
+        questions = self.questions(db, "answers-d.jsonl")
+
+        def has_isolation(c):
+            argv = c["argv"]
+            return (argv[argv.index("--setting-sources") + 1:][:1] == [""] if "--setting-sources" in argv else False)
+
+        # The default: no settings files (hooks, plugins), no auto-memory, no CLAUDE.md, answering and grading alike.
+        r, calls, _ = self.evaluate(db, questions, "--ids", "t1", name="iso")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(len(calls), 2)
+        for c in calls:
+            self.assertTrue(has_isolation(c), c["argv"])
+            self.assertEqual(c["env"], {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
+            self.assertNotIn("--bare", c["argv"])
+        self.assertIn("Claude Code runs without your configuration", r.stdout)
+
+        # --use-my-config: as before, and a line that says so.
+        r, calls, _ = self.evaluate(db, questions, "--ids", "t1", "--use-my-config", name="mine")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        for c in calls:
+            self.assertNotIn("--setting-sources", c["argv"])
+            self.assertEqual(c["env"], {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": None, "CLAUDE_CODE_DISABLE_CLAUDE_MDS": None})
+        self.assertIn("--use-my-config: your own Claude Code configuration", r.stdout)
+
+        # --bare is its own isolation and is passed through, not stacked on the others.
+        r, calls, _ = self.evaluate(db, questions, "--ids", "t1", "--bare", name="bare")
+        for c in calls:
+            self.assertIn("--bare", c["argv"])
+            self.assertNotIn("--setting-sources", c["argv"])
+        self.assertIn("runs with --bare", r.stdout)
+
+        # What was always off stays off, with the isolation on.
+        r, calls, _ = self.evaluate(db, questions, "--ids", "t1", "--dry-run", name="isodry")
+        self.assertEqual(calls, [])
+        self.assertIn("Claude Code runs without your configuration", r.stdout)
+
+    def test_56e_jobs_asks_at_once_and_reports_as_a_serial_run_does(self):
+        db = WS.index()
+        questions = self.questions(db, "answers-e.jsonl")
+        sleep = 1.5
+
+        def run_with(jobs: int, name: str):
+            self.stub_env = {"STUB_SLEEP": str(sleep)}
+            try:
+                r, calls, out = self.evaluate(db, questions, "--jobs", str(jobs), name=name)
+            finally:
+                self.stub_env = {}
+            times = [json.loads(f.read_text(encoding="utf-8")) for f in (self.tmp / f"{name}-record").glob("times-*.jsonl")]
+            results = json.loads(out.read_text(encoding="utf-8"))
+            for rec in results["results"]:
+                rec.pop("seconds")
+            for key in ("run_at", "git_commit"):
+                results.pop(key, None)
+            lines = [ln.split("  (")[0] for ln in r.stdout.splitlines() if ln.startswith("[")]
+            tail = r.stdout.split("Not correct:", 1)[1] if "Not correct:" in r.stdout else ""
+            return r, results, lines, times, tail
+
+        serial = run_with(1, "jobs1")
+        parallel = run_with(4, "jobs4")
+        self.assertEqual(serial[0].returncode, 3, serial[0].stdout + serial[0].stderr)
+        self.assertEqual(parallel[0].returncode, 3, parallel[0].stdout + parallel[0].stderr)
+        self.assertEqual(parallel[1]["results"], serial[1]["results"], "the JSON differs from a serial run's")
+        self.assertEqual([x["id"] for x in parallel[1]["results"]], ["t1", "t2", "t3", "t4"], "results lost their order")
+        self.assertEqual(parallel[2], serial[2], "the progress lines differ from a serial run's")
+        self.assertEqual(parallel[2][0], "[1/4] t1: correct")
+        self.assertEqual(parallel[4], serial[4], "the report differs from a serial run's")
+        self.assertEqual(parallel[1], serial[1], "the rest of the JSON differs from a serial run's")
+
+        def at_once(times) -> int:
+            """The most answering runs under way at the same moment."""
+            runs = [(t["t0"], t["t1"]) for t in times if not t["grading"]]
+            return max(sum(1 for a, b in runs if a <= start < b) for start, _ in runs)
+
+        self.assertEqual(at_once(serial[3]), 1, "a serial run asked two questions at once")
+        self.assertGreaterEqual(at_once(parallel[3]), 2, "--jobs 4 asked one question at a time")
+
+        # Not a number of jobs.
+        for bad in ("0", "-2", "many"):
+            r = subprocess.run([PY, str(SCRIPTS / "eval_answers.py"), "--db", str(db), "--questions", str(questions),
+                                "--jobs", bad, "--dry-run"], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace")
+            self.assertEqual(r.returncode, 2, bad)
+            self.assertIn("is not a number of jobs", r.stderr)
 
     def test_56b_a_graders_reply_is_read_leniently_and_never_guessed(self):
         answers = load_script("eval_answers")

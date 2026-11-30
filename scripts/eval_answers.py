@@ -46,13 +46,43 @@ question costs one answering run (several tool calls, so several model turns)
 and one grading call; --limit and --dry-run are there for that. Untested here
 against a live `claude`; run one question first (--limit 1).
 
---bare passes through to `claude`; that mode reads only ANTHROPIC_API_KEY and
-skips the login a desktop install uses.
+Which Claude Code configuration the runs see. By default none of the user's:
+each run starts with `--setting-sources ""` (no user, project or local settings
+file, which is where hooks, enabled plugins, permissions and a default model
+live) and with CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 and CLAUDE_CODE_DISABLE_CLAUDE_MDS=1
+in its environment (no auto-memory, no CLAUDE.md files), on top of the
+--strict-mcp-config, --tools "" and empty working folder it always had. Without
+that, an answer would depend on whoever's CLAUDE.md, memory, plugins and hooks
+were on the machine that ran it. The login is untouched, so no API key is
+needed. --use-my-config leaves all of that out and runs with your own
+configuration, as before; one line at the start says which was used. --bare
+passes through to `claude`; that mode reads only ANTHROPIC_API_KEY and skips
+the login a desktop install uses.
+
+Checked against Claude Code 2.1.224 (`claude --help`, and the `system`/`init`
+message of `claude -p --output-format stream-json --verbose`, which needs no
+model call):
+  verified   --setting-sources "" turns off a project's SessionStart hook (two
+             hook events with the flag absent, none with it)
+  verified   CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 removes `memory_paths` from init
+  verified   --safe-mode is NOT usable: it also drops the --mcp-config server,
+             and these runs need the corpus's (mcp_servers is empty in init)
+  not verified  that --setting-sources "" and CLAUDE_CODE_DISABLE_CLAUDE_MDS=1
+             keep a user-level CLAUDE.md out of the prompt, or that plugins
+             stay off: init lists no plugin either way on the machine this was
+             written on, and the login there had expired, so no run could say
+             what the model was shown. Check with one real question
+             (--limit 1) before relying on it.
+
+--jobs N asks N questions at once (default 1). The report, the JSON and the
+order of the progress lines are those of a serial run; only the time differs.
+Each job is a `claude` process of its own, so mind the rate limit.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -60,6 +90,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -72,6 +103,11 @@ from triage_log import read_calls  # noqa: E402
 
 SERVER_KEY = "docs"                  # what the MCP config calls the server: its tools are mcp__docs__*
 VERDICTS = ("correct", "unsupported", "declined")
+# What keeps the user's own Claude Code configuration out of a run (see the
+# docstring for what was and was not verified). `--bare` already does, and
+# --use-my-config asks for none of it.
+ISOLATE_FLAGS = ["--setting-sources", ""]
+ISOLATE_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"}
 ANSWER_NOTE = ("Answer from the documentation your tools give you, and cite the document, its version and the "
                "page. If the documentation does not contain the answer, say so plainly instead of answering "
                "from memory.")
@@ -120,13 +156,14 @@ def docs_server(server: Path, db: Path, call_log: Path) -> dict:
                          "env": {mcp_server.CALL_LOG_ENV: str(call_log)}}}
 
 
-def run_claude(base: list[str], flags: list[str], prompt: str, cwd: Path, timeout: float) -> tuple[dict | None, str]:
+def run_claude(base: list[str], flags: list[str], prompt: str, cwd: Path, timeout: float,
+               env: dict | None = None) -> tuple[dict | None, str]:
     """(the result object `claude -p --output-format json` printed, and what
     went wrong, if anything). The prompt goes in on stdin: it is the question
     verbatim, and a variadic option would otherwise take it as an argument."""
     try:
         proc = subprocess.run([*base, "-p", "--output-format", "json", *flags], input=prompt, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", cwd=cwd, timeout=timeout)
+                              text=True, encoding="utf-8", errors="replace", cwd=cwd, timeout=timeout, env=env)
     except subprocess.TimeoutExpired:
         return None, f"timed out after {timeout:.0f} s"
     except OSError as exc:
@@ -223,13 +260,15 @@ def select(questions: list[dict], ids: set[str], kinds: set[str], limit: int | N
     return (chosen[:limit] if limit else chosen), no_gold
 
 
-def evaluate(q: dict, ctx: dict, work: Path) -> dict:
+def evaluate(q: dict, ctx: dict, work: Path, n: int) -> dict:
+    """Ask and grade question number `n`. Everything it writes under `work` is
+    named for `n`, so questions asked at the same moment share no file."""
     asked = str(q.get("ask") or q["question"]).strip()
     rec = {"id": q.get("id"), "kind": q.get("kind", "-"), "asked": asked, "gold": q["gold"], "verdict": None,
            "reason": "", "answer": "", "returned_gold": None, "tools": {}, "answer_usage": {}, "judge_usage": {},
            "seconds": 0.0, "error": ""}
     started = time.perf_counter()
-    tag = re.sub(r"\W+", "_", str(q.get("id") or len(ctx["records"])))
+    tag = f"{n}-" + re.sub(r"\W+", "_", str(q.get("id") or n))
     call_log = work / f"calls-{tag}.jsonl"
     cfg = mcp_config(work / f"mcp-{tag}.json", docs_server(ctx["server"], ctx["db"], call_log))
     cwd = work / "cwd"
@@ -238,7 +277,7 @@ def evaluate(q: dict, ctx: dict, work: Path) -> dict:
              "--no-session-persistence", "--append-system-prompt", ANSWER_NOTE, *ctx["common"]]
     if ctx["budget"]:
         flags += ["--max-budget-usd", str(ctx["budget"])]
-    result, err = run_claude(ctx["base"], flags, asked, cwd, ctx["timeout"])
+    result, err = run_claude(ctx["base"], flags, asked, cwd, ctx["timeout"], ctx["env"])
     rec["answer_usage"] = usage_of(result)
     calls = read_calls(call_log)[0] if call_log.is_file() else []
     rec["tools"] = dict(Counter(c["tool"] for c in calls))
@@ -251,10 +290,10 @@ def evaluate(q: dict, ctx: dict, work: Path) -> dict:
 
     prompt = JUDGE_PROMPT.format(question=asked, gold=q["gold"], sources=sources_of(q["answers"]),
                                  answer=rec["answer"] or "(the answer was empty)")
-    empty = mcp_config(work / "mcp-none.json", {})
+    empty = mcp_config(work / f"mcp-none-{tag}.json", {})
     judged, err = run_claude(ctx["base"], ["--mcp-config", str(empty), "--strict-mcp-config", "--tools", "",
                                            "--no-session-persistence", *ctx["judge_flags"]],
-                             prompt, cwd, ctx["timeout"])
+                             prompt, cwd, ctx["timeout"], ctx["env"])
     rec["judge_usage"] = usage_of(judged)
     if err or judged is None:
         rec.update(verdict="error", error=f"grading failed: {err}")
@@ -321,6 +360,27 @@ def report(records: list[dict], total: int, no_gold: int, name: str) -> None:
                     print(f"  why:    {r['reason']}")
 
 
+def positive(text: str) -> int:
+    try:
+        n = int(text)
+    except ValueError:
+        n = 0
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number of jobs (1 or more)")
+    return n
+
+
+def config_line(bare: bool, use_mine: bool) -> str:
+    """The one line that says whose Claude Code configuration the runs see."""
+    if bare:
+        return "Claude Code runs with --bare: no settings, hooks, plugins, CLAUDE.md or memory (needs ANTHROPIC_API_KEY)."
+    if use_mine:
+        return ("!! --use-my-config: your own Claude Code configuration (settings, hooks, plugins, CLAUDE.md, "
+                "memory) is loaded into every run, so the answers depend on it.")
+    return ("Claude Code runs without your configuration (no settings, hooks, plugins, CLAUDE.md or memory); "
+            "--use-my-config keeps it.")
+
+
 def main() -> int:
     utf8_console()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -338,6 +398,11 @@ def main() -> int:
     ap.add_argument("--max-budget-usd", type=float, dest="budget", help="spending limit for each answering run")
     ap.add_argument("--timeout", type=float, default=300, help="seconds allowed each claude call (default 300)")
     ap.add_argument("--bare", action="store_true", help="pass --bare to claude (needs ANTHROPIC_API_KEY)")
+    ap.add_argument("--use-my-config", action="store_true",
+                    help="run claude with your own configuration (settings, hooks, plugins, CLAUDE.md, memory) "
+                         "instead of none of it, which is the default")
+    ap.add_argument("--jobs", type=positive, default=1, metavar="N",
+                    help="questions to ask at once (default 1); the result is the same as a serial run")
     ap.add_argument("--json", type=Path, help="write the per-question results here")
     ap.add_argument("--dry-run", action="store_true", help="list what would run and spend nothing")
     args = ap.parse_args()
@@ -363,6 +428,7 @@ def main() -> int:
 
     print(f"{len(chosen)} question(s) to run ({no_gold} left out for having no gold answer): "
           f"{len(chosen)} answering run(s) and {len(chosen)} grading call(s).")
+    print(config_line(args.bare, args.use_my_config))
     if args.dry_run:
         for q in chosen:
             print(f"  [{q.get('id')}] ({q.get('kind', '-')}) {q.get('ask') or q['question']}\n"
@@ -371,20 +437,41 @@ def main() -> int:
 
     server = (args.server or (db.parent / "mcp_server.py" if (db.parent / "mcp_server.py").is_file()
                               else HERE / "mcp_server.py")).resolve()
-    common = (["--model", args.model] if args.model else []) + (["--bare"] if args.bare else [])
+    isolate = not (args.bare or args.use_my_config)
     judge_model = args.judge_model or args.model
+    model = ["--model", args.model] if args.model else []
     ctx = {"base": claude_base(args.claude, args.claude_arg), "server": server, "db": db, "budget": args.budget,
-           "timeout": args.timeout, "common": common, "records": [],
-           "judge_flags": (["--model", judge_model] if judge_model else []) + (["--bare"] if args.bare else [])}
-    records = ctx["records"]
+           "timeout": args.timeout,
+           "common": model + (["--bare"] if args.bare else []) + (ISOLATE_FLAGS if isolate else []),
+           "env": {**os.environ, **ISOLATE_ENV} if isolate else None,
+           "judge_flags": (["--model", judge_model] if judge_model else []) + (["--bare"] if args.bare else [])
+           + (ISOLATE_FLAGS if isolate else [])}
+    records: list[dict] = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        for n, q in enumerate(chosen, 1):
-            rec = evaluate(q, ctx, Path(tmp))
+        def ask(n: int, q: dict) -> dict:
+            try:
+                return evaluate(q, ctx, Path(tmp), n)
+            finally:
+                mcp_server.CORPUS.release()       # this thread's connection to the index, if it opened one
+
+        def show(n: int, rec: dict) -> None:
             records.append(rec)
             print(f"[{n}/{len(chosen)}] {rec['id']}: {rec['verdict']}"
                   + (f" -- {rec['error']}" if rec["error"] else "")
                   + f"  ({total_tokens(rec['answer_usage']) + total_tokens(rec['judge_usage']):,} tokens, "
                     f"{rec['seconds']:.0f} s)", flush=True)
+
+        if args.jobs == 1 or len(chosen) == 1:
+            for n, q in enumerate(chosen, 1):
+                show(n, ask(n, q))
+        else:
+            # Asked at once, reported in question order: a result waits for the
+            # ones before it, so the lines, the report and the JSON read as a
+            # serial run's do.
+            with ThreadPoolExecutor(min(args.jobs, len(chosen))) as pool:
+                futures = [pool.submit(ask, n, q) for n, q in enumerate(chosen, 1)]
+                for n, fut in enumerate(futures, 1):
+                    show(n, fut.result())
 
     report(records, len(questions), no_gold, args.questions.name)
     if args.json:

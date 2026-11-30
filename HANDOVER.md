@@ -200,7 +200,7 @@ settled by the planner under the user's standing instruction.
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
-  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
+  56–56e `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
   62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
@@ -254,6 +254,7 @@ fill one in with a number you did not measure.
 |---|---|---|
 | Short lines that begin the title are kept | Lines no longer deleted as furniture | `enrich_chunks.py <collection> --dry-run --list-furniture` with `TITLE_SHARE = 0` (the old rule) and with 0.6, diffed; for references, reconvert one and run `check_corpus.py` |
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
+| `eval_answers.py`'s isolation from the user's configuration | Whether `--setting-sources ""` and `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` keep a user-level CLAUDE.md, and plugins, out of a run. Hooks and auto-memory were checked (the script's docstring says how); the login on the machine it was written on had expired, so no run could show what the model saw | Put a CLAUDE.md with a marker word in `~/.claude/` and ask one question that would reveal it: `eval_answers.py --limit 1`, with and without `--use-my-config` |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
 `--ident-index` stays off (the user, 2026-11-30). Measured 2026-11-12 it
@@ -274,9 +275,6 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- `eval_answers.py` runs `claude -p` with the user's own Claude Code
-  configuration (CLAUDE.md, memory, plugins, hooks) unless `--bare` is passed,
-  and asks its questions one at a time.
 - Converting ten older editions (2026-11-13, `--prose-converter
   convert_manual`; `references/retrieval-measurement.md`, "The ten older
   editions") showed three code issues: `check_corpus.py --strict` FAILs

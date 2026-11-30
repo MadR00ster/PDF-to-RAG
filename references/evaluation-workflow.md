@@ -80,6 +80,8 @@ second thing, and it can only be measured on what they really ask.
    verdict it records whether a gold section was returned by any tool call, so
    a wrong answer is told apart from a retrieval miss, and the tokens used,
    answering and grading apart. It spends tokens on every run: start with
-   `--dry-run` and `--limit 1`. The grader is a model reading a short gold
+   `--dry-run` and `--limit 1`. The runs use none of your Claude Code
+   configuration (no settings, hooks, plugins, CLAUDE.md or memory) unless you
+   pass `--use-my-config`, and `--jobs N` asks N questions at once. The grader is a model reading a short gold
    answer, so read the `unsupported` ones before believing them, as with
    search misses.
