@@ -191,6 +191,59 @@ class HttpTest(unittest.TestCase):
         (line,) = [json.loads(ln) for ln in open_log.read_text(encoding="utf-8").splitlines()]
         self.assertNotIn("token_id", line)
 
+    def test_59l_a_logged_call_has_the_client_name_its_token_gave_at_initialize(self):
+        """Only `initialize` carries the client's name, and over HTTP each
+        request is a thread of its own, so the name is kept for the token it
+        came with: a later call with that token is logged under it, a token
+        that never said hello has none, and the latest hello wins."""
+        tokens = self.tmp / "tokens59l.txt"
+        tokens.write_text(OTHER + chr(10), encoding="utf-8")
+        log = self.tmp / "tokens59l.jsonl"
+        server = self.start("--token-file", str(tokens), env={"PDF_TO_RAG_TOKEN": TOKEN, "PDF_TO_RAG_LOG": str(log)})
+        ask = {"name": "search_docs", "arguments": {"query": "torque the bolts"}}
+
+        def hello(token: str, name: str) -> None:
+            self.assertEqual(server.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                                       "clientInfo": {"name": name}}, token=token)[0], 200)
+
+        def call(token: str, query: str) -> None:
+            self.assertEqual(server.rpc("tools/call", {**ask, "arguments": {"query": query}}, token=token)[0], 200)
+
+        call(TOKEN, "before hello")                       # nobody has said hello yet
+        hello(TOKEN, "client-one")
+        call(TOKEN, "after hello")
+        call(OTHER, "other token, no hello")              # not the first token's client
+        hello(OTHER, "client-two")
+        call(OTHER, "other token, after hello")
+        call(TOKEN, "first token again")
+        hello(TOKEN, "client-one-renamed")
+        call(TOKEN, "after the second hello")
+        lines = {json.loads(ln)["args"]["query"]: json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()}
+        self.assertNotIn("client", lines["before hello"])
+        self.assertEqual(lines["after hello"]["client"], "client-one")
+        self.assertNotIn("client", lines["other token, no hello"], "a call took the name of another token's client")
+        self.assertEqual(lines["other token, after hello"]["client"], "client-two")
+        self.assertEqual(lines["first token again"]["client"], "client-one")
+        self.assertEqual(lines["after the second hello"]["client"], "client-one-renamed")
+
+        # Calls at the same moment each get their own token's name.
+        before = len(log.read_text(encoding="utf-8").splitlines())
+        results: list[str] = []
+
+        def worker(token: str, query: str) -> None:
+            call(token, query)
+            results.append(query)
+        threads = [threading.Thread(target=worker, args=(TOKEN if n % 2 else OTHER, f"race {n}")) for n in range(20)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(60)
+        racing = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()][before:]
+        self.assertEqual(len(racing), 20)
+        for line in racing:
+            n = int(line["args"]["query"].split()[1])
+            self.assertEqual(line["client"], "client-one-renamed" if n % 2 else "client-two", line)
+
     def test_59b_health_reports_the_index(self):
         server = self.start()
         status, _, body = server.request("GET", "/health", token=None)

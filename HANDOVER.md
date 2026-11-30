@@ -200,7 +200,7 @@ settled by the planner under the user's standing instruction.
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
-  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59k the HTTP transport;
+  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
   62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
@@ -277,8 +277,6 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
 - `eval_answers.py` runs `claude -p` with the user's own Claude Code
   configuration (CLAUDE.md, memory, plugins, hooks) unless `--bare` is passed,
   and asks its questions one at a time.
-- Over HTTP, a call-log line has no client name (only `initialize` carries it
-  and no session is kept); it has a `token_id` instead.
 - Converting ten older editions (2026-11-13, `--prose-converter
   convert_manual`; `references/retrieval-measurement.md`, "The ten older
   editions") showed three code issues: `check_corpus.py --strict` FAILs

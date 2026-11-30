@@ -52,8 +52,9 @@ Set PDF_TO_RAG_LOG=<file> to append one JSON line per tool call to that file:
 when, which tool, the arguments, the sections returned, how many characters
 and how long. Over HTTP each line also carries `token_id`, the first eight hex
 characters of the SHA-256 of the bearer token the call came with: it tells one
-token's calls from another's and cannot be turned back into the token. It is
-off unless set. `triage_log.py` turns what people asked
+token's calls from another's and cannot be turned back into the token. Over
+HTTP the line's `client` is the name that token's latest `initialize` gave. It
+is off unless set. `triage_log.py` turns what people asked
 into test questions.
 """
 from __future__ import annotations
@@ -177,7 +178,8 @@ def log(msg: str) -> None:
 # (the section ids the call returned, in order), refs (the same sections as
 # [collection, slug, file], which survive an index rebuild when ids do not),
 # chars (text returned), ms (latency), error, and client when the client said
-# who it was, and token_id over HTTP when a token is required (see token_id()).
+# who it was (over HTTP, the name its token's latest `initialize` gave), and
+# token_id over HTTP when a token is required (see token_id()).
 # Nothing is ever written to stdout; a log that cannot be written
 # is dropped with one note on stderr and the server goes on answering.
 CALL_LOG_ENV = "PDF_TO_RAG_LOG"
@@ -188,6 +190,14 @@ CALL_LOG: Path | None = None
 # clear them, or be given the name of a client that never made it (a request
 # that is not the `initialize` has no name to give). On stdio there is one thread.
 CALL_STATE = threading.local()
+# Over HTTP only `initialize` carries the client's name, and each request is a
+# thread of its own, so the name would be gone by the call that is logged. A
+# token tells one client from another (see token_id()), so the name is kept per
+# token_id: the latest `initialize` that came with that token. One token shared
+# by two clients names whichever said hello last; a server restarted since the
+# client's `initialize` has no name until it says hello again.
+CLIENT_BY_TOKEN: dict[str, str] = {}
+CLIENT_BY_TOKEN_LOCK = threading.Lock()
 
 
 def token_id(token: bytes) -> str:
@@ -248,12 +258,18 @@ def record_call(name: str, args, content: list[dict], is_error: bool, started: f
         images = sum(1 for b in content if b.get("type") == "image")
         if images:
             entry["images"] = images
-        client = getattr(CALL_STATE, "client", None)
-        if client:
-            entry["client"] = client
         who = getattr(CALL_STATE, "token_id", None)
         if who:
             entry["token_id"] = who
+            # The name is the token's own: this thread's `client` may have
+            # been left by an earlier request on a connection that has since
+            # changed tokens.
+            with CLIENT_BY_TOKEN_LOCK:
+                client = CLIENT_BY_TOKEN.get(who)
+        else:
+            client = getattr(CALL_STATE, "client", None)
+        if client:
+            entry["client"] = client
         CALL_LOG.parent.mkdir(parents=True, exist_ok=True)
         with open(CALL_LOG, "a", encoding="utf-8", errors="replace", newline="\n") as f:
             f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
@@ -2660,6 +2676,10 @@ def handle_request(method: str, params: dict) -> dict:
         client = params.get("clientInfo")
         if isinstance(client, dict) and isinstance(client.get("name"), str):
             CALL_STATE.client = client["name"][:80]
+            who = getattr(CALL_STATE, "token_id", None)
+            if who:
+                with CLIENT_BY_TOKEN_LOCK:
+                    CLIENT_BY_TOKEN[who] = CALL_STATE.client
         try:
             docs = CORPUS.db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
             scope = f"{docs} document(s) converted from PDF"
