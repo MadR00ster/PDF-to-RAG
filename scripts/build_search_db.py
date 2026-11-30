@@ -368,9 +368,10 @@ def load_figures(doc_dir: Path) -> list[dict]:
 
 
 # The files in each document's folder that an index depends on besides the
-# sections. update_corpus.py reads this list to tell which documents an index
-# does not hold as they are on disk.
-DOCUMENT_SOURCES = ("manifest.json", "figures.json")
+# sections; the list is editions.DOCUMENT_SOURCES, which reads the record
+# below back (update_corpus.py and corpus_status.py tell by it what an index
+# does not hold as it is on disk).
+DOCUMENT_SOURCES = editions.DOCUMENT_SOURCES
 
 
 def record_sources(db: sqlite3.Connection, root: Path, documents: list) -> None:
@@ -712,10 +713,12 @@ def copy_serves(root: Path, db_path: Path) -> bool:
     return False
 
 
-def write_status(root: Path) -> None:
-    """Refresh <root>/STATUS.md with corpus_status.py. A page that cannot be
+def write_status(root: Path, db_path: Path) -> None:
+    """Refresh <root>/STATUS.md with corpus_status.py, describing the index
+    just built at `db_path`, wherever --out put it. A page that cannot be
     written is one line here, never a failed build: the index is already done."""
-    cmd = [sys.executable, str(Path(__file__).resolve().parent / "corpus_status.py"), str(root)]
+    cmd = [sys.executable, str(Path(__file__).resolve().parent / "corpus_status.py"), str(root),
+           "--db", str(db_path)]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
@@ -859,7 +862,7 @@ def main() -> int:
     # same reason. A scratch build, or update_corpus.py's candidate beside the
     # live index, would put a page on disk describing an index nobody serves.
     if built and not args.no_status and copy_serves(root, out_path):
-        write_status(root)
+        write_status(root, out_path)
     return code
 
 

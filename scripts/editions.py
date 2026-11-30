@@ -55,6 +55,7 @@ import importlib.metadata
 import json
 import re
 import shutil
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -66,6 +67,10 @@ from _common import slugify as common_slugify, utf8_console  # noqa: E402
 SOURCE_DIR = "source"
 INBOX_DIR = "new_docs"
 PINS_FILE = "current_versions.json"
+# The files in each document's folder that an index depends on besides the
+# sections. build_search_db.py records them and `changes_since_index` reads
+# the record back, for update_corpus.py and corpus_status.py alike.
+DOCUMENT_SOURCES = ("manifest.json", "figures.json")
 BACKUP_DIR = ".rebuild-backup"
 # Where a conversion is built before it moves into docs/, under BACKUP_DIR.
 # A slug never starts with a dot, so this cannot be a document's backup.
@@ -498,6 +503,76 @@ def load_pins(collection: Path) -> dict[str, str]:
     if not isinstance(data, dict) or not all(isinstance(v, str) and v.strip() for v in data.values()):
         raise ValueError(f'{path} must be an object of "<doc_id>": "<version>" pairs')
     return {str(k): v.strip() for k, v in data.items()}
+
+
+# ------------------------------------------------- what an index was built from
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def recorded_sources(db: Path) -> dict[str, str] | None:
+    """{path: sha256} of every file the index at `db` was built from, or None
+    where there is no index or it keeps no such record."""
+    if not db.is_file():
+        return None
+    try:
+        con = sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)
+        try:
+            return dict(con.execute("SELECT path, sha256 FROM sources").fetchall())
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+
+
+def changes_since_index(root: Path, collections: list[Path], db: Path) -> tuple[dict[Path, list[str]], list[str]]:
+    """({collection: [slug, ...]} of the documents the index does not hold as
+    they are on disk, [what else has changed that it was built from]).
+
+    The same record the server reads to say an index is stale: each of a
+    document's DOCUMENT_SOURCES and each collection's current_versions.json,
+    by content. With no index every document is new to it; with an index that
+    keeps no record, none can be told apart, and it is rebuilt. update_corpus.py
+    decides what to convert with this, and corpus_status.py says an index is
+    stale by it, so the two cannot disagree. Raises ValueError for an index
+    none of whose files are under `root`."""
+    recorded = recorded_sources(db)
+    changed: dict[Path, list[str]] = {}
+    if recorded is None:
+        if db.is_file():
+            return {}, [f"{db.name} keeps no record of what it was built from"]
+        for coll in collections:
+            slugs = [d.name for d in document_dirs(coll / "docs")]
+            if slugs:
+                changed[coll] = slugs
+        return changed, []
+    if recorded and not any((root / rel).is_file() for rel in recorded):
+        raise ValueError(f"none of the files {db} was built from is under {root}: it is the index of "
+                         "another folder. Pass the corpus root it was built from, or --db for this one")
+    seen, other = set(), []
+    for coll in collections:
+        for doc_dir in document_dirs(coll / "docs"):
+            for name in DOCUMENT_SOURCES:
+                path = doc_dir / name
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(root).as_posix()
+                seen.add(rel)
+                if recorded.get(rel) != sha256(path) and doc_dir.name not in changed.get(coll, []):
+                    changed.setdefault(coll, []).append(doc_dir.name)
+        pins = coll / PINS_FILE
+        if pins.is_file() and pins.relative_to(root).as_posix() not in recorded:
+            other.append(f"{pins.relative_to(root).as_posix()} is new")
+    for rel, digest in sorted(recorded.items()):
+        if rel in seen:
+            continue
+        path = root / rel
+        if not path.is_file():
+            other.append(f"{rel} is gone")
+        elif sha256(path) != digest:
+            other.append(f"{rel} has changed")
+    return changed, other
 
 
 def applies_to(editions: list[dict], release: str | None) -> dict | None:

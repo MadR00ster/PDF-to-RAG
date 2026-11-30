@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _support import SCRIPTS, WS, run, figure_fixture, words, load_script  # noqa: E402
+from _support import PY, SCRIPTS, WS, run, figure_fixture, words, load_script  # noqa: E402
 
 
 class FigureTest(unittest.TestCase):
@@ -119,6 +120,37 @@ class FigureTest(unittest.TestCase):
         self.assertFalse([f for f in after if "ocr" in f],
                          "a figure Tesseract could not read was recorded as read")
 
+
+    def test_15b_missing_language_data_is_said_and_stops_the_run(self):
+        """Without Tesseract's language data the script says so, and why, and
+        stops with a non-zero status before it touches figures.json.
+
+        Everywhere the data is installed (a developer's machine) the real check
+        passes, and CI has none, so the check is faked: find_tessdata is made to
+        find nothing, in a process of its own so the exit status is the one a
+        shell sees."""
+        corpus = WS.fresh(WS.fig_corpus(), "ocr-nodata")
+        index = corpus / "docs" / "figs" / "figures.json"
+        before = index.read_bytes()
+
+        def ocr(*args: str) -> subprocess.CompletedProcess:
+            code = ("import sys; sys.path.insert(0, sys.argv[1]); import ocr_figures; "
+                    "ocr_figures.find_tessdata = lambda *a, **k: None; "
+                    "sys.argv = ['ocr_figures.py', *sys.argv[2:]]; sys.exit(ocr_figures.main())")
+            return subprocess.run([PY, "-c", code, str(SCRIPTS), *args], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+
+        r = ocr(str(corpus))
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("No Tesseract language data for 'eng' found", r.stderr)
+        self.assertIn("TESSDATA_PREFIX", r.stderr)
+        self.assertIn("--tessdata", r.stderr)
+        self.assertEqual(r.stdout, "", "it began work before it knew it could read anything")
+        self.assertEqual(index.read_bytes(), before, "figures.json was written without language data")
+
+        r = ocr(str(corpus), "--language", "deu")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("for 'deu'", r.stderr, "the language asked for was not the one named")
 
     def test_41_an_uncaptioned_figure_in_prose_falls_back_to_its_paragraph(self):
         """Prose chunks carry pages now, and two chunks can share one: the page

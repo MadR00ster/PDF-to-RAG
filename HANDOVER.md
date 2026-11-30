@@ -70,8 +70,11 @@ settled by the planner under the user's standing instruction.
   unattached, check status); pending work (`new_docs/`, `superseded.json`
   entries not converted, PDFs no document accounts for, by the rules of
   `editions.py` and `check_corpus.py`); the index from its `meta` table and
-  `documents` table, **stale** when a manifest is newer than the index file or
-  a document is on disk and not in the index or the reverse; health, which is
+  `documents` table, **stale** by `editions.changes_since_index`, the comparison
+  `update_corpus.py` converts by (each document's `manifest.json` and
+  `figures.json` and each collection's `current_versions.json`, by content, from
+  the index's `sources` table; test 62n), or when a document is on disk and not
+  in the index or the reverse; health, which is
   `check_corpus.py`'s findings by type and per document (`--no-pdf` unless
   `--pdf`). The checker is run as a subprocess with `--json` to a temp file: it
   has only a command line, and must import nothing from `scripts/`.
@@ -87,7 +90,9 @@ settled by the planner under the user's standing instruction.
   step is a note in the report, not a change of exit status.
   `build_search_db.py` runs it after writing the index the corpus serves,
   decided by `copy_serves(root, out_path)`, the same test as for the server
-  copy; `--no-status` skips it. `index meta` gained one key, `code_commit`
+  copy; `--no-status` skips it. Both pass the index they served or built as
+  `--db`, so the page describes that file: named relative to the corpus root,
+  or "outside the corpus" with no path (test 62m). `index meta` gained one key, `code_commit`
   (the short commit of the scripts' checkout, "" without git).
 - **Decisions, and why:**
   - (a) One `STATUS.md` at the corpus root only. Each collection already has
@@ -195,10 +200,10 @@ settled by the planner under the user's standing instruction.
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
-  56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
+  56–56e `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
-  62–62l `corpus_status.py`, STATUS.md and the `code_commit` meta key.
+  62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
@@ -249,6 +254,7 @@ fill one in with a number you did not measure.
 |---|---|---|
 | Short lines that begin the title are kept | Lines no longer deleted as furniture | `enrich_chunks.py <collection> --dry-run --list-furniture` with `TITLE_SHARE = 0` (the old rule) and with 0.6, diffed; for references, reconvert one and run `check_corpus.py` |
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
+| `eval_answers.py`'s isolation from the user's configuration | Whether `--setting-sources ""` and `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` keep a user-level CLAUDE.md, and plugins, out of a run. Hooks and auto-memory were checked (the script's docstring says how); the login on the machine it was written on had expired, so no run could show what the model saw | Put a CLAUDE.md with a marker word in `~/.claude/` and ask one question that would reveal it: `eval_answers.py --limit 1`, with and without `--use-my-config` |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
 `--ident-index` stays off (the user, 2026-11-30). Measured 2026-11-12 it
@@ -269,22 +275,16 @@ measured.
 
 Noticed, not fixed. Fix one with a test, and delete its line here.
 
-- `STATUS.md` describes only `<root>/mcp-index.sqlite3`, so an index named with
-  `update_corpus.py --db` is not described.
-- `STATUS.md`'s staleness looks only at manifests, not `figures.json` or
-  `current_versions.json`; `update_corpus.py`'s `sources` comparison is the
-  exact one.
-
-- Run with `python -W default`, the suite prints about 18 `ResourceWarning: unclosed
-  database` lines: a test (or the code it drives) opens a SQLite connection and
-  leaves it to the garbage collector.
-- `ocr_figures.py` has no test that runs where Tesseract's language data is
-  missing, which includes CI.
-- `eval_answers.py` runs `claude -p` with the user's own Claude Code
-  configuration (CLAUDE.md, memory, plugins, hooks) unless `--bare` is passed,
-  and asks its questions one at a time.
-- Over HTTP, a call-log line has no client name (only `initialize` carries it
-  and no session is kept); it has a `token_id` instead.
+- **Pending the user's decision, not a bug to fix:** the index shifts the BM25
+  scores of current editions by adding the chunks of older ones (measured when
+  ten older editions were converted: 8 of 146 questions changed rank, none to
+  an older edition; `references/retrieval-measurement.md`, "The ten older
+  editions"). Fixing it changes search results for every index that holds more
+  than one edition, so it waits for the user. The idea: keep non-current
+  editions out of the collection statistics (document frequency and average
+  length), so the current editions score as they would without the older ones;
+  older editions stay searchable when a call names them. Measure with
+  `eval_search.py --compare` before and after.
 - Converting ten older editions (2026-11-13, `--prose-converter
   convert_manual`; `references/retrieval-measurement.md`, "The ten older
   editions") showed three code issues: `check_corpus.py --strict` FAILs
