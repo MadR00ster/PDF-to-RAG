@@ -19,11 +19,6 @@ from _support import (SCRIPTS, WS, gadget_fixture, load_script, mixed_fixture, p
                       reference_fixture, run, tcl_reference_fixture, write_pdf)
 import pymupdf  # noqa: E402
 
-# Prose goes through convert_manual.py in every test. Docling is installed on
-# some machines and not in CI, and the default follows whichever this is.
-MANUAL = ("--prose-converter", "convert_manual")
-
-
 def titled(path: Path, write, title: str) -> None:
     """A fixture PDF whose metadata carries `title` and whose first page
     prints it, the way a vendor's PDF does."""
@@ -76,7 +71,7 @@ class UpdateTest(unittest.TestCase):
     def test_53_one_command_brings_a_corpus_up_to_date(self):
         root, coll = self.inbox_corpus("t53")
         waiting = (coll / "new_docs" / "gadget.pdf").read_bytes()
-        r = run("update_corpus.py", str(root), *MANUAL)
+        r = run("update_corpus.py", str(root))
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 2, "a PDF still waiting on a decision should exit 2:\n" + out)
 
@@ -123,7 +118,7 @@ class UpdateTest(unittest.TestCase):
 
         # Nothing new: nothing is written, the index included.
         before = tree(root)
-        r = run("update_corpus.py", str(root), *MANUAL)
+        r = run("update_corpus.py", str(root))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("Index: unchanged", r.stdout)
         self.assertEqual(tree(root), before, "a run with nothing to do changed files")
@@ -131,7 +126,7 @@ class UpdateTest(unittest.TestCase):
         # The decision, once given, converts the PDF that waited.
         titles = self.tmp / "t53-titles.json"
         titles.write_text(json.dumps({"gadget.pdf": "Gadget Guide"}), encoding="utf-8")
-        r = run("update_corpus.py", str(root), *MANUAL, "--titles", str(titles))
+        r = run("update_corpus.py", str(root), "--titles", str(titles))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual(indexed(db), ["gadget-2026-1", "widget-commands", "widget-guide"])
         self.assertEqual(list((coll / "new_docs").iterdir()), [])
@@ -139,7 +134,7 @@ class UpdateTest(unittest.TestCase):
     def test_53b_a_dry_run_changes_nothing(self):
         root, _coll = self.inbox_corpus("t53b")
         before = tree(root)
-        r = run("update_corpus.py", str(root), "--dry-run", *MANUAL)
+        r = run("update_corpus.py", str(root), "--dry-run")
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, out)
         self.assertEqual(tree(root), before, "--dry-run wrote something")
@@ -153,7 +148,7 @@ class UpdateTest(unittest.TestCase):
     def test_53c_the_index_is_replaced_only_when_search_does_not_get_worse(self):
         root, coll = self.inbox_corpus("t53c")
         (coll / "new_docs" / "gadget.pdf").unlink()
-        r = run("update_corpus.py", str(root), *MANUAL)
+        r = run("update_corpus.py", str(root))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         db = root / "mcp-index.sqlite3"
 
@@ -186,7 +181,7 @@ class UpdateTest(unittest.TestCase):
         server_copy.write_text("# the copy that served the old index\n", encoding="utf-8")
         old = db.read_bytes()
 
-        r = run("update_corpus.py", str(root), *MANUAL, "--questions", str(questions))
+        r = run("update_corpus.py", str(root), "--questions", str(questions))
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 1, out)
         self.assertEqual(db.read_bytes(), old, "a candidate that scores lower replaced the index")
@@ -199,7 +194,7 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(list((coll / "new_docs").iterdir()), [], "the PDF was converted and should be filed")
 
         # The next run carries on from there: the document is new to the index.
-        r = run("update_corpus.py", str(root), *MANUAL, "--questions", str(questions), "--accept-regression")
+        r = run("update_corpus.py", str(root), "--questions", str(questions), "--accept-regression")
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 0, out)
         self.assertIn("Widgets/mounting-notes *", out)
@@ -221,7 +216,7 @@ class UpdateTest(unittest.TestCase):
         manifest_path.write_text(json.dumps(m, indent=2), encoding="utf-8")
         sections = {slug: tree(root / "docs" / slug / "sections") for slug in ("prose", "ref")}
 
-        r = run("update_corpus.py", str(root), *MANUAL)
+        r = run("update_corpus.py", str(root))
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 1, out)
         self.assertIn("page-invalid", out)
@@ -244,20 +239,27 @@ class UpdateTest(unittest.TestCase):
         coll = self.tmp / "t53e" / "Widgets"
         (coll / "new_docs").mkdir(parents=True)
 
-        def plan(name, write, decision=None, prose_converter="convert_manual", docling=False, title="A Widget Manual"):
+        def plan(name, write, decision=None, prose_converter=None, docling=False, title="A Widget Manual"):
             pdf = coll / "new_docs" / name
             if not pdf.exists():
                 titled(pdf, write, title) if title else write(pdf)
             return uc.plan_pdf(coll, pdf, decision or {}, prose_converter, docling)
 
-        it = plan("guide.pdf", prose_fixture, prose_converter=None)
-        self.assertIsNone(it.command)
-        self.assertRegex(" ".join(it.held), r"pip install docling.*--prose-converter convert_manual")
+        # convert_manual.py is the default, whether or not Docling is installed.
+        for docling in (False, True):
+            it = plan("guide.pdf", prose_fixture, docling=docling)
+            self.assertEqual((it.held, Path(it.command[1]).name, it.command[-2:]),
+                             ([], "convert_manual.py", ["--shape", "prose"]), f"docling={docling}")
+        # convert_docling.py is the fallback, asked for by name; it waits where Docling is missing.
         it = plan("guide.pdf", prose_fixture, {"converter": "convert_docling"})
+        self.assertIsNone(it.command)
         self.assertRegex(" ".join(it.held), r"Docling is not installed")
-        it = plan("guide.pdf", prose_fixture, prose_converter=None, docling=True)
-        self.assertEqual((it.held, Path(it.command[1]).name), ([], "convert_docling.py"))
-        self.assertNotIn("--shape", it.command, "convert_docling.py takes no --shape")
+        it = plan("guide.pdf", prose_fixture, prose_converter="convert_docling")
+        self.assertRegex(" ".join(it.held), r"Docling is not installed")
+        for kwargs in ({"decision": {"converter": "convert_docling"}}, {"prose_converter": "convert_docling"}):
+            it = plan("guide.pdf", prose_fixture, docling=True, **kwargs)
+            self.assertEqual((it.held, Path(it.command[1]).name), ([], "convert_docling.py"))
+            self.assertNotIn("--shape", it.command, "convert_docling.py takes no --shape")
         it = plan("guide.pdf", prose_fixture)
         self.assertEqual(it.held, [])
         self.assertEqual(it.command[2:], [str(coll / "new_docs" / "guide.pdf"), "--title", "A Widget Manual",
@@ -279,6 +281,12 @@ class UpdateTest(unittest.TestCase):
             self.assertIn("converter: convert_manual.py, as for this manual's other editions", it.edition)
         it = uc.plan_pdf(shelf, shelf / "new_docs" / "gadget.pdf", {"converter": "convert_docling"}, None, True)
         self.assertEqual(Path(it.command[1]).name, "convert_docling.py", "the PDF's own decision should win")
+        # Editions converted with Docling are followed too, where Docling is installed.
+        (shelf / "docs" / "gadget-2025-1" / "manifest.json").write_text(json.dumps(
+            {"slug": "gadget-2025-1", "doc_id": "gadget", "version": "2025.1",
+             "converter": {"script": "convert_docling.py"}}), encoding="utf-8")
+        it = uc.plan_pdf(shelf, shelf / "new_docs" / "gadget.pdf", {}, None, True)
+        self.assertEqual((it.held, Path(it.command[1]).name), ([], "convert_docling.py"))
 
         it = plan("mixed.pdf", mixed_fixture)
         self.assertRegex(" ".join(it.held), r"part prose, part reference")
@@ -481,7 +489,7 @@ class UpdateTest(unittest.TestCase):
         twice. A document whose converter owns its breadcrumbs carries no
         mark of enrichment, and still has its furniture stripped."""
         once = self.stopped_corpus("t53j-once")
-        r = run("update_corpus.py", str(once), *MANUAL)
+        r = run("update_corpus.py", str(once))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
         twice = self.stopped_corpus("t53j-twice")
@@ -489,14 +497,14 @@ class UpdateTest(unittest.TestCase):
         # and nothing after that.
         bad = twice / "Alpha" / "superseded.json"
         bad.write_text('[{"file": "x.pdf"}]', encoding="utf-8")
-        r = run("update_corpus.py", str(twice), *MANUAL)
+        r = run("update_corpus.py", str(twice))
         out = r.stdout + r.stderr
         self.assertEqual(r.returncode, 1, out)
         self.assertRegex(out, r"STOPPED: build_index\.py failed in Alpha")
         self.assertTrue((twice / "Beta" / "docs" / "gadget-2026-1").is_dir())
         self.assertNotRegex(out, r"\$ python \S*enrich_chunks\.py \S*Beta", "the run went on past the stop")
         bad.unlink()
-        r = run("update_corpus.py", str(twice), *MANUAL)
+        r = run("update_corpus.py", str(twice))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
         self.assertEqual(self.documents(twice), self.documents(once),
@@ -576,6 +584,30 @@ class UpdateTest(unittest.TestCase):
         self.assertIn("hello", shown.getvalue(), "the step's output was not passed on")
         self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)], [])
 
+    def test_53n_prose_goes_to_convert_manual_by_default(self):
+        """The prose routing was decided 2026-11-28 (convert_manual.py passed
+        --strict on five of five manuals, convert_docling.py on two), and the
+        pre-flight and the one command both follow it: neither names
+        convert_docling.py for prose, and installing Docling changes nothing."""
+        r = run("pick_extractor.py", str(WS.pdf("prose")))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("=> convert_manual.py --shape prose, then enrich_chunks.py", r.stdout)
+        self.assertNotIn("=> convert_docling.py", r.stdout)
+        self.assertIn("convert_docling.py", r.stdout, "the fallback should be named")
+
+        with pymupdf.open(str(WS.pdf("prose"))) as doc:
+            self.assertEqual(load_script("pick_extractor").assess(doc)["converter"], "convert_manual.py")
+
+        uc = load_script("update_corpus")
+        coll = self.tmp / "t53n" / "Widgets"
+        (coll / "new_docs").mkdir(parents=True)
+        pdf = coll / "new_docs" / "guide.pdf"
+        titled(pdf, prose_fixture, "A Widget Manual")
+        for docling in (False, True):
+            it = uc.plan_pdf(coll, pdf, {}, None, docling)
+            self.assertEqual((it.held, Path(it.command[1]).name, it.command[-2:]),
+                             ([], "convert_manual.py", ["--shape", "prose"]), f"docling={docling}")
+
     def test_53g_a_path_that_would_hide_collections_is_refused(self):
         """PDFs waiting at a corpus root would make it one collection and hide
         the others from every tool; one collection of a corpus would be
@@ -585,7 +617,7 @@ class UpdateTest(unittest.TestCase):
         shutil.copytree(WS.corpus() / "docs" / "prose", root / "Old" / "docs" / "prose")
         (root / "new_docs").mkdir()
         shutil.copy(WS.pdf("prose"), root / "new_docs" / "stray.pdf")
-        r = run("update_corpus.py", str(root), "--dry-run", *MANUAL)
+        r = run("update_corpus.py", str(root), "--dry-run")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("every tool would stop seeing Old", r.stderr)
 
@@ -595,13 +627,13 @@ class UpdateTest(unittest.TestCase):
         for folder in (fresh, fresh / "Synopsys"):
             (folder / "new_docs").mkdir(parents=True)
             shutil.copy(WS.pdf("prose"), folder / "new_docs" / "guide.pdf")
-        r = run("update_corpus.py", str(fresh), "--dry-run", *MANUAL)
+        r = run("update_corpus.py", str(fresh), "--dry-run")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("every tool would stop seeing Synopsys", r.stderr)
 
         shutil.rmtree(root / "new_docs")
         (root / "mcp-index.sqlite3").write_bytes(b"")
-        r = run("update_corpus.py", str(root / "Old"), "--dry-run", *MANUAL)
+        r = run("update_corpus.py", str(root / "Old"), "--dry-run")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("is one collection, and the index beside it is", r.stderr)
 

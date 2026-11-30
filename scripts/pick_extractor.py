@@ -9,10 +9,15 @@ references/extractor-benchmark.md.
 What it decides, and how confidently:
 
   * Which converter -- from document shape. Well evidenced: prose and reference
-    documents scored oppositely on the benchmark, by wide margins.
-  * How much of the result will be trustworthy -- from bookmark density and how
-    often two sections start on one page. Directional, fitted to seven slices;
-    treat as a band, not a number.
+    documents scored oppositely on the benchmark, by wide margins. Prose goes
+    to convert_manual.py --shape prose, then enrich_chunks.py (measured
+    2026-11-28, references/retrieval-measurement.md, "Docling against the prose
+    path"); convert_docling.py is the fallback for a document that fails
+    check_corpus.py --strict on that path.
+  * For a prose document, how much of convert_docling.py's result would be
+    trustworthy -- from bookmark density and how often two sections start on
+    one page. Directional, fitted to seven slices of Docling output; treat as a
+    band, not a number. It does not describe the light path.
 
 It does not open the extractor or guess at content. When a signal is missing
 (no bookmarks, no text layer) it says so rather than recommending anyway.
@@ -41,10 +46,17 @@ from _common import detect_shape, looks_like_entry, pick_command_level, utf8_con
 
 utf8_console()
 
-DOCLING_SECONDS_PER_PAGE = 1.2   # measured, CPU, no OCR
+# Seconds a page on the prose path (convert_manual.py, then enrich_chunks.py).
+# Measured 2026-11-28 on five prose manuals: 1,499 s for the lot, 0.66 s a page
+# (convert_docling.py: 1.06). references/retrieval-measurement.md, "Docling
+# against the prose path".
+PROSE_SECONDS_PER_PAGE = 0.66
 
 
 def anchoring_band(density: float) -> tuple[str, str]:
+    """How many chunks convert_docling.py anchors to a bookmark, by bookmark
+    density (references/extractor-benchmark.md). Docling only: the light path
+    takes its breadcrumbs from enrich_chunks.py and was not measured this way."""
     if density < 0.5:
         return "low", "~15-25% of chunks anchor; most ancestors come from the fallback"
     if density < 1.0:
@@ -53,6 +65,9 @@ def anchoring_band(density: float) -> tuple[str, str]:
 
 
 def fallback_band(multi_share: float) -> tuple[str, str]:
+    """How often convert_docling.py's page-position fallback ancestor is right,
+    by how many pages start two sections (references/extractor-benchmark.md).
+    Docling only."""
     if multi_share < 0.10:
         return "strong", "~91-99% correct"
     if multi_share < 0.40:
@@ -76,7 +91,7 @@ def assess(doc) -> dict:
     """The verdict report() prints, as data, for a caller that acts on it
     (update_corpus.py): `verdict` is "no-text", "no-toc", "prose", "reference"
     or "mixed"; `converter` is the script named for it, or None where this
-    names none; `picked` is the level rebuild_reference.py would take for a
+    names none (prose: convert_manual.py, whose `--shape prose` the caller adds); `picked` is the level rebuild_reference.py would take for a
     reference or mixed document, beside `level`, the one found here."""
     toc = doc.get_toc()
     pages = doc.page_count
@@ -93,7 +108,7 @@ def assess(doc) -> dict:
             # rebuild_reference.py picks its own level, by a different test; where
             # it would take none, or another one, it converts without a word.
             a["picked"] = pick_command_level(toc)
-        a["converter"] = {"reference": "rebuild_reference.py", "prose": "convert_docling.py"}.get(a["verdict"])
+        a["converter"] = {"reference": "rebuild_reference.py", "prose": "convert_manual.py"}.get(a["verdict"])
     return a
 
 
@@ -123,9 +138,10 @@ def report(path: Path, verbose: bool) -> None:
 
     if a["verdict"] == "no-toc":
         print("  => No bookmark outline. TOC verification is unavailable, so")
-        print("     breadcrumbs cannot be confirmed by any path here. Docling still")
-        print("     gives page numbers; treat every ancestor as unverified, and")
-        print("     consider deriving structure from the printed contents pages.")
+        print("     breadcrumbs cannot be confirmed by any path here. Both prose")
+        print("     converters still give page numbers; treat every ancestor as")
+        print("     unverified, and consider deriving structure from the printed")
+        print("     contents pages.")
         doc.close()
         return
 
@@ -164,13 +180,14 @@ def report(path: Path, verbose: bool) -> None:
     else:
         a_band, a_note = anchoring_band(density)
         f_band, f_note = fallback_band(multi_share)
-        print(f"  bookmark density: {density:.2f}/page -> anchoring {a_band} ({a_note})")
-        print(f"  pages starting 2+ sections: {multi_share * 100:.0f}% -> fallback {f_band} ({f_note})")
-        print(f"  => convert_docling.py  (Docling + TOC-anchored breadcrumbs)"
-              f"{'  (but mark fallback ancestors clearly -- most chunks use them)' if a_band == 'low' else ''}")
-        est = pages * DOCLING_SECONDS_PER_PAGE
-        print(f"     est. {est / 60:.0f} min at ~{DOCLING_SECONDS_PER_PAGE}s/page"
-              f"{'  -- consider pymupdf4llm if throughput matters more than pages' if est > 3600 else ''}")
+        print("  => convert_manual.py --shape prose, then enrich_chunks.py")
+        est = pages * PROSE_SECONDS_PER_PAGE
+        print(f"     est. {est / 60:.0f} min at ~{PROSE_SECONDS_PER_PAGE}s/page")
+        print("     Fallback: if check_corpus.py --strict fails on the result, convert_docling.py")
+        print("     (pip install docling). If converted with it:")
+        print(f"       bookmark density: {density:.2f}/page -> anchoring {a_band} ({a_note})")
+        print(f"       pages starting 2+ sections: {multi_share * 100:.0f}% -> fallback {f_band} ({f_note})"
+              f"{'  (mark fallback ancestors clearly -- most chunks use them)' if a_band == 'low' else ''}")
 
     if verbose:
         lv = Counter(l for l, _, _ in toc)

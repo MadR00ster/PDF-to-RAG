@@ -12,9 +12,11 @@ prints each one's command line before running it, so any step can be rerun by
 hand and nothing happens that the long form would not do:
 
   1. Each PDF in new_docs/: pick_extractor.py's verdict and a title, then
-     convert_manual.py --shape prose|reference, or convert_docling.py for
-     prose where Docling is installed. A new edition of a manual takes the
-     converter its other editions were converted with.
+     convert_manual.py --shape prose|reference. A prose PDF whose conversion
+     fails check_corpus.py --strict can be redone with convert_docling.py
+     (--prose-converter, or "converter" in --titles; needs Docling). A new
+     edition of a manual takes the converter its other editions were
+     converted with.
   2. The new documents: enrich_chunks.py (prose only), extract_figures.py,
      ocr_figures.py (skipped, and said, without Tesseract's language data),
      then build_index.py for each collection they are in.
@@ -39,8 +41,9 @@ says what it needs:
   - no text layer, or no bookmark outline (pick_extractor.py names no converter)
   - a mixed document, or a reference whose command level the converter would
     pick differently from pick_extractor.py, or not at all
-  - prose while Docling is not installed: --prose-converter convert_manual
-    converts prose with convert_manual.py instead
+  - prose given convert_docling.py (by --titles, --prose-converter or the
+    manual's other editions) while Docling is not installed: pip install
+    docling, or name convert_manual
   - no title. The PDF's metadata title is taken when its first pages print
     it; failing that, the cover's largest text when later pages print it as
     a line of its own, the way a running title is. Otherwise it waits for
@@ -58,7 +61,7 @@ says what it needs:
    "manual.pdf": {"shape": "prose", "converter": "convert_manual"}}
 
 A string is a title. An object may hold title, shape (prose or reference),
-command_level, converter (convert_manual or convert_docling, for prose),
+command_level, converter (convert_manual, the default, or convert_docling, for prose),
 version and doc_id: each is the converter option of that name.
 
 Exit status: 0 when every waiting PDF was converted and the index is up to
@@ -356,13 +359,16 @@ def plan_pdf(coll: Path, pdf: Path, decision: dict, prose_converter: str | None,
 
 
 def prose_choice(it: Intake, p, decision: dict, prose_converter: str | None, docling: bool) -> str | None:
-    """Which converter takes a prose PDF, or None with the reason it waits.
+    """Which converter takes a prose PDF, or None with the reason it waits
+    (only convert_docling chosen while Docling is not installed).
 
     The converter named for this PDF in --titles; else the one every other
     edition of its manual was converted with, as SKILL.md asks (two editions
     from different converters make compare_versions measure the converters);
-    else --prose-converter; else Docling where it is installed, which is what
-    pick_extractor.py names for prose."""
+    else --prose-converter; else convert_manual, which passed --strict on
+    five of five prose manuals where Docling passed two (pick_extractor.py
+    names it too). convert_docling is the fallback for a document the prose
+    path fails on, and waits where Docling is not installed."""
     choice = decision.get("converter")
     if not choice and p is not None:
         used = sorted({(m.get("converter") or {}).get("script") or "an unrecorded converter"
@@ -374,13 +380,8 @@ def prose_choice(it: Intake, p, decision: dict, prose_converter: str | None, doc
         elif used:
             it.edition.append(f"converter: this manual's other editions were converted with {', '.join(used)}, "
                               "so this one follows the default")
-    choice = choice or prose_converter or ("convert_docling" if docling else None)
-    if choice is None:
-        it.held.append("pick_extractor.py names convert_docling.py for prose, and Docling is not "
-                       "installed. Install it (pip install docling), or pass --prose-converter "
-                       "convert_manual to convert prose with convert_manual.py: pages on every "
-                       "chunk, without Docling's TOC-anchored breadcrumbs")
-    elif choice == "convert_docling" and not docling:
+    choice = choice or prose_converter or "convert_manual"
+    if choice == "convert_docling" and not docling:
         it.held.append("convert_docling.py is the converter for it, and Docling is not installed "
                        "(pip install docling)")
         choice = None
@@ -877,8 +878,9 @@ def main() -> int:
     ap.add_argument("--titles", type=Path, metavar="FILE",
                     help="JSON of titles, and any other decision a PDF needs, by PDF filename")
     ap.add_argument("--prose-converter", choices=CONVERTER_CHOICES,
-                    help="what converts prose (default: convert_docling where Docling is installed; "
-                         "without it, a prose PDF waits for this to be said)")
+                    help="what converts prose (default: convert_manual; convert_docling is the "
+                         "fallback for a document the prose path fails --strict on, and needs "
+                         "pip install docling)")
     ap.add_argument("--questions", type=Path, metavar="JSONL",
                     help="score the current index and the candidate with eval_search.py on these")
     ap.add_argument("--accept-regression", action="store_true",
