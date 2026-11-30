@@ -996,8 +996,8 @@ Connectivity Language (ICL) X", each with a different X on each page.
 headers, 1,157 other headers or text that moved from the P rules entry to the
 R rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
 1,345 "Command Dictionary" headers, 1,498 other headers). Ten drawn at random
-from each side: 2022.4, five page labels (`**<mark>4956</mark>**` in
-`toresetport`, ...), three "Command Dictionary (S) set_module_matching_options"
+from each side: 2022.4, six page labels (`**<mark>4956</mark>**` in
+`toresetport`, ...), two "Command Dictionary (S) set_module_matching_options"
 and two "Configuration-Based Specification LoadBoardInfo"; 2025.2, six
 "Command Dictionary (...)" headers, two "Design Rule Checking DFT_C12" and two
 "Configuration-Based Specification OCC". All furniture. What is left is real
