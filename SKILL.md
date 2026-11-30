@@ -92,8 +92,8 @@ before touching one. The short version:
    everything downstream — see "Two document shapes".
    `scripts/pick_extractor.py <pdfs>` decides it from the PDF's own bookmark
    outline in a second or two, and also reports the text layer, bookmark
-   density and the breadcrumb confidence to expect. It classified 38 real
-   manuals with no false positives, and flags genuinely mixed documents as
+   density and, for `convert_docling.py`, the breadcrumb confidence to
+   expect. It classified 38 real manuals with no false positives, and flags genuinely mixed documents as
    `mixed` rather than guessing. Read its output; don't just take the verdict.
 3. **Convert.** Pick an extractor first (next section), then
    `scripts/convert_manual.py`. It decides prose or reference from the
@@ -127,8 +127,8 @@ before touching one. The short version:
 
 Run `scripts/pick_extractor.py <pdfs>` first. It reads the PDF's bookmark
 outline in a second or two and reports text layer, document shape, bookmark
-density and the breadcrumb confidence to expect, then names the converter. Read
-its reasoning, not only its verdict.
+density and, for `convert_docling.py`, the breadcrumb confidence to expect, then
+names the converter. Read its reasoning, not only its verdict.
 
 The decision matters because of the root cause behind most of
 `references/failure-modes.md`: **`pymupdf4llm` infers heading levels from font

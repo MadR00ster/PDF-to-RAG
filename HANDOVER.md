@@ -22,6 +22,16 @@ Updated 2026-11-30.
   prose-path measurement in `references/retrieval-measurement.md`; SKILL.md's
   prose routing decided for `convert_manual.py`; this file's status. 147
   tests, 1 skipped; `flake8 --select=F` clean (2026-11-28).
+- The branch `prose-default` stacks on `docling-decision` (its pull request
+  must land first): the code now follows the prose decision.
+  `update_corpus.py` converts prose with `convert_manual.py` whether or not
+  Docling is installed (`convert_docling.py` only where `--titles`,
+  `--prose-converter` or the manual's other editions name it, and a hold where
+  Docling is missing); `pick_extractor.py` names `convert_manual.py --shape
+  prose` and then `enrich_chunks.py` for prose, with `convert_docling.py` as the
+  fallback; test 53n; `MANUAL` is gone from `test_update.py`, since the default
+  no longer depends on the machine. 148 tests, 1 skipped; `flake8 --select=F`
+  clean (2026-11-30).
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
@@ -29,13 +39,13 @@ Updated 2026-11-30.
 ### Next, in order
 
 1. **Land `docling-decision`**: its pull request against `main`.
-2. **Make the code follow the prose decision** (needs the user's yes; changing
-   a default is theirs). `update_corpus.py` still picks `convert_docling.py` for
-   prose wherever Docling is installed, and `pick_extractor.py` still names it.
-   Plan: `convert_manual` becomes the default prose converter in both;
-   `--prose-converter convert_docling` stays as the fallback for a document
-   whose prose path fails `check_corpus.py --strict`; update the docstrings, the
-   README if it states the routing, and the tests that pin the old choice.
+2. ~~Make the code follow the prose decision.~~ Done on `prose-default`.
+   `convert_manual` is the default prose converter in `update_corpus.py` and
+   `pick_extractor.py`; `--prose-converter convert_docling` stays as the
+   fallback for a document whose prose path fails `check_corpus.py --strict`.
+   Decided 2026-11-30 by the planner under the user's standing instruction;
+   measurement: `references/retrieval-measurement.md`, "Docling against the
+   prose path".
 3. **`STATUS.md` in the corpus output folder** (asked by the user 2026-11-28;
    design below, not started).
 4. The `--ident-index` decision (below, under "Open work").
@@ -157,7 +167,7 @@ know its state. Proposed, for the user to confirm before code:
   `test_update.py`, `test_usage.py` (the call log's triage and answer
   grading), `test_backfill.py`, `test_check_script.py` or `test_http.py`.
 - **Test numbers.** Each test's number is unique across files; pick the next
-  free one in the area's range and keep its letter series together: 53–53m
+  free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
   `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
   56–56c `eval_answers.py`; 57–58f `check_script`; 59–59j the HTTP transport;
@@ -220,10 +230,11 @@ One decision waits: whether `--ident-index` becomes a default (measured
 The prose routing is decided (2026-11-28): `convert_manual.py --shape prose`
 and `enrich_chunks.py` are the default, `convert_docling.py` a fallback for a
 document the prose path fails on. The measurement is in
-`references/retrieval-measurement.md`, "Docling against the prose path". Only
-the documents follow it so far: `pick_extractor.py` still names
-`convert_docling.py` for prose, and `update_corpus.py` still picks it where
-Docling is installed (`--prose-converter convert_manual` overrides).
+`references/retrieval-measurement.md`, "Docling against the prose path". The
+documents and, on `prose-default`, the code follow it. `pick_extractor.py`'s
+anchoring and fallback bands were fitted to Docling's output and are printed
+under the fallback only; the light path has no such bands, and none was
+measured.
 
 ### Known issues
 

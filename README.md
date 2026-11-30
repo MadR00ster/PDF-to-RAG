@@ -173,9 +173,12 @@ runs, and a report on one screen ends the run.
 
 It stops instead of guessing. A PDF it cannot decide about stays in
 `new_docs/`, and the report says what it needs: a title the PDF does not
-confirm, a mixed or unclear document shape, or a prose manual while Docling is
-not installed (`--prose-converter convert_manual` uses the light path). Give
-those decisions in a JSON file passed with `--titles` and run it again:
+confirm, a mixed or unclear document shape, or a prose manual given
+`convert_docling.py` while Docling is not installed. Prose goes through
+`convert_manual.py` unless told otherwise; `--prose-converter convert_docling`
+(or `"converter"` in `--titles`) names the fallback for a document the light
+path fails `check_corpus.py --strict` on. Give those decisions in a JSON file
+passed with `--titles` and run it again:
 
 ```json
 {"guide.pdf": "Widget User Guide",
@@ -234,8 +237,12 @@ another client, register the command `python my-corpus/mcp_server.py` as a
 stdio server; it reads the index beside it. The index is a snapshot: rebuild it
 after any conversion, which also refreshes the server copy.
 
-`convert_manual.py` puts a page range on every chunk of a prose manual.
-`convert_docling.py` adds breadcrumbs anchored to the PDF's table of contents,
+`convert_manual.py` puts a page range on every chunk of a prose manual, and is
+the default for prose: with `enrich_chunks.py` it passed `check_corpus.py
+--strict` on five of five manuals where `convert_docling.py` passed two
+(`references/retrieval-measurement.md`, "Docling against the prose path").
+`convert_docling.py` is the fallback for a document the light path fails
+`--strict` on: it adds breadcrumbs anchored to the PDF's table of contents,
 each with a confidence. It needs Docling, a multi-gigabyte install that is
 deliberately left out of `requirements.txt`: `pip install docling`.
 
@@ -266,9 +273,9 @@ useless fragments.
 | script | use |
 |---|---|
 | `update_corpus.py` | every step below, for whatever waits in `new_docs/`, gated on the checker, the smoke test and the eval |
-| `pick_extractor.py` | inspect a PDF and recommend a converter |
+| `pick_extractor.py` | inspect a PDF and recommend a converter (prose: `convert_manual.py`) |
 | `convert_manual.py` | PDF to chunks with page numbers, prose or reference by its outline (pymupdf4llm) |
-| `convert_docling.py` | prose PDF to chunks with page numbers and TOC-anchored breadcrumbs (Docling) |
+| `convert_docling.py` | fallback for a prose PDF the light path fails `--strict` on: chunks with page numbers and TOC-anchored breadcrumbs (Docling) |
 | `rebuild_reference.py` | reference PDF to chunks with pages and entry names (what `convert_manual.py` runs for a reference) |
 | `enrich_chunks.py` | strip page headers and footers, add breadcrumbs |
 | `extract_figures.py`, `ocr_figures.py` | crop figures; read the words in raster ones |
