@@ -101,7 +101,7 @@ settled by the planner under the user's standing instruction.
   runs on an unchanged corpus render the same text apart from the "Generated"
   line (test 62e). **A run that changes nothing writes nothing:** if the file
   exists and its text equals the new text apart from that line, it is left
-  untouched, mtime included, since the corpus syncs over OneDrive and test 53
+  untouched, mtime included, since the corpus syncs over a cloud folder and test 53
   pins that a no-op run touches no file (test 62l).
 - **Writers:** `update_corpus.py` runs it last in every run that is not
   `--dry-run`, including one that holds PDFs or stops, and a failure of the
@@ -152,7 +152,7 @@ settled by the planner under the user's standing instruction.
 4. Never write a measurement you did not take. Steps that need the user's
    corpus go under "Measurements owed" below.
 5. Put no model names in commits, code or docs.
-6. The user's production corpus runs this repo's server and scripts, never
+6. The live corpus runs this repo's server and scripts, never
    bespoke copies. Changing it needs the user's go-ahead.
 
 ## Structure
@@ -309,8 +309,8 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   that is exactly the title up to 40,000 characters on, as it always did. Kept
   (the planner, 2026-12-01): dropping it changes owners in existing indexes and
   nothing measured it.
-- "Note - Viewing PDF files within a web browser causes some links not to
-  function. Use HTML for full navigation." is on every page of the Tessent
+- "Note - Viewing PDF files within a browser causes some links not to
+  work. Use the online version for full navigation." is on every page of one vendor's
   manuals (2022.4 and the current ones) and is kept in their chunks: the
   furniture pass drops a repeated line only when it is the title, "Feedback", a
   page label or a running header.

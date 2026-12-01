@@ -11,8 +11,8 @@ Convert only the newest and nobody can ask about the one they are still on.
 So each converted release is its own document, an **edition**, and two manifest
 fields tie them together:
 
-- `doc_id` names the manual every edition shares (`tshell-ref`). It defaults
-  to the slug without its release (`tshell-ref-2026-2`); `--doc-id` sets it.
+- `doc_id` names the manual every edition shares (`widget-ref`). It defaults
+  to the slug without its release (`widget-ref-2026-2`); `--doc-id` sets it.
 - `version` is the tool release the document applies to, as the PDF's cover
   prints it. `version_and_later` is set when the cover says "and later".
 
@@ -53,9 +53,9 @@ guess the caller cannot see. A pin works the same way: it names the release in
 use, and one that no edition covers stops the index build and leaves the
 previous index in place.
 
-**Vendors reuse filenames** (`ptug.pdf` every release). A PDF from `new_docs/`
+**Vendors reuse filenames** (`guide.pdf` every release). A PDF from `new_docs/`
 whose name is already in `source/` is filed with its version on the end
-(`ptug_Y-2027.03.pdf`), and the manifest records that name. The same file
+(`guide_Y-2027.03.pdf`), and the manifest records that name. The same file
 dropped in twice is refused: it is not an edition.
 
 **Comparing editions is done by the server, on the whole text.**
@@ -77,7 +77,7 @@ block moves every other line in it.
 Two things it does not do yet. It compares exact lines (a heading level and a
 list marker are ignored, as emphasis is), so an edition whose page footers
 survived conversion shows them as differences: the 2025.2 and 2022.4 editions of
-the Tessent Shell Reference Manual keep a "Command Dictionary (...) name" footer
+one command reference keep a "Command Reference (...) name" footer
 that 2026.2 does not. And for prose it
 compares headings only; to compare a topic, search each edition.
 

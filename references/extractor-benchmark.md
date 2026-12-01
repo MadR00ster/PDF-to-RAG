@@ -22,13 +22,13 @@ identical input and are scored against the same ground truth.
 
 | slice | shape | PDF producer |
 |---|---|---|
-| atpg-gd-2025 | prose | Apache FOP |
-| bsdrm-2019 | prose | Ghostscript (2019) |
-| dcug-2023 | prose | Ghostscript |
-| mbist-2025 | prose | Acrobat Distiller 11 |
-| vcs | prose | Acrobat Distiller 22 |
-| syn2 | dictionary | Qt 4.8.7 |
-| tshell-ref-2026 | dictionary | Antenna House |
+| prose 1 | prose | Apache FOP |
+| prose 2 | prose | Ghostscript (2019) |
+| prose 3 | prose | Ghostscript |
+| prose 4 | prose | Acrobat Distiller 11 |
+| prose 5 | prose | Acrobat Distiller 22 |
+| reference 1 (3,202 pages) | dictionary | Qt 4.8.7 |
+| reference 2 (6,414 pages) | dictionary | Antenna House |
 
 Ground truth is the bookmark TOC: a heading it does not contain is unverifiable
 and must not become a breadcrumb ancestor. That measures *agreement with
@@ -50,7 +50,7 @@ headings:
 
 ```
 'Note:'   'Related Topics'   'Procedure'   '1. Constant value'
-'ANALYSIS> analyze_scan_chains'   '> set_case_analysis control_point_en 0'
+'WIDGET> analyze_widget_chains'   '> set_widget_analysis control_point_en 0'
 ```
 
 Shell transcript lines. **TOC verification is extractor-independent and still
@@ -73,8 +73,8 @@ this skill exists to prevent.
 
 | | `rebuild_reference.py` | derived from Docling headings |
 |---|---|---|
-| syn2 | **99–100%** | 62% |
-| tshell-ref | **90–99%** | 16% |
+| reference 1 | **99–100%** | 62% |
+| reference 2 | **90–99%** | 16% |
 
 Retiring `rebuild_reference.py` in favour of Docling would be a severe
 regression on exactly the documents where wrong attribution is most dangerous.
@@ -113,7 +113,7 @@ it on the real fallback population: **47.6% of fallback chunks sit on a page
 where no TOC entry starts**, so the stack cannot be wrong; 37.4% have one
 possible transition; only 15% are genuinely hard.
 
-Per document, position-refined: prose 82–93%, syn2 66.5%. syn2 is a dictionary
+Per document, position-refined: prose 82–93%, reference 1 66.5%. Reference 1 is a dictionary
 routed to `rebuild_reference.py` anyway — **the document where the fallback
 collapses is the one it is never used on.**
 
@@ -122,7 +122,7 @@ collapses is the one it is never used on.**
 1. **Route by document shape, don't pick one extractor.** Prose → Docling +
    TOC anchoring. Reference/dictionary → `rebuild_reference.py`, unchanged.
 2. **Keep TOC verification everywhere.** It is what stops
-   `ANALYSIS> analyze_scan_chains` becoming a breadcrumb ancestor.
+   `WIDGET> analyze_widget_chains` becoming a breadcrumb ancestor.
 3. **Label fallback ancestors as lower confidence.** ~17% are wrong even
    position-refined; presenting them identically to anchored ones overstates
    what is known.
@@ -139,8 +139,8 @@ Recorded because each first appeared as a pipeline result, and three of the four
 would have produced a wrong conclusion:
 
 - Flattening TOC levels to satisfy PyMuPDF's `set_toc` destroyed the level
-  *grouping* that `rebuild_reference.py` uses to find commands (tshell-ref keeps
-  them at L3, syn2 at L1). Fixed by inserting filler entries that preserve true
+  *grouping* that `rebuild_reference.py` uses to find commands (one keeps
+  them at L3, another at L1). Fixed by inserting filler entries that preserve true
   levels.
 - `pick_command_level` requires ≥20 command-like titles; a 60-page slice had 18,
   reporting **0%** attribution for a manual that achieves 90%+. Widened the slice.

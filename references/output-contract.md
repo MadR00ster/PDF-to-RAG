@@ -60,7 +60,7 @@ every earlier test:
 - A Docling `anchored` breadcrumb matched a same-titled TOC entry 100 pages
   away.
 - The heading walk kept a preface as the parent of chapter 1.
-- 3,070 chunks of one reference still carried Tessent's page footer.
+- 3,070 chunks of one reference still carried a vendor's page footer.
 
 It cannot test idempotency. That needs a converter run twice, which the
 test suite in `tests/` does.

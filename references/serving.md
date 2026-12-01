@@ -53,7 +53,7 @@ for one tool; and a name used as a command that is an entry only in a variables,
 messages or rules reference is not counted as documented.
 
 **A log in, the entries out.** `explain_log` takes pasted tool output, finds
-every message code (`CMD-082`) and every design rule named after the word
+every message code (`GDT-082`) and every design rule named after the word
 "Rule" (`Warning: Rule S29 ... was violated 32 times`), and returns each one's
 entry, errors first, with what no manual here documents listed rather than
 guessed at. A bare id with no "Rule" before it is not taken: in a log, `D5` is
@@ -65,7 +65,7 @@ rebuild after any conversion or enrichment, or the server keeps answering from
 the corpus as it used to be.
 
 **Lexical, not embeddings**, because real queries are identifiers and error
-strings: `set_scan_configuration`, `-chain_count`, `K23 DRC`. A vector index
+strings: `set_widget_configuration`, `-widget_count`, `C23 DRC`. A vector index
 would add a dependency, a rebuild cost and an API key to blur them.
 
 Retrieval decisions worth carrying to any implementation, each of which came
@@ -83,7 +83,7 @@ from watching bad results or measuring them rather than from theory:
   and "toggle". Porter stemming lifted reworded questions from 55% to 73% hit@5
   and cost no identifier lookup.
 - **Demote front matter.** A contents page lists every heading in the document,
-  so it outranks the real one — "DRC Rule K23 . . . 151" beating rule K23.
+  so it outranks the real one — "DRC Rule C23 . . . 151" beating rule C23.
 - **Cap hits per document**, or one large reference fills every result page.
 - **Search one edition per manual.** The cap is per document and editions are
   separate documents, so it does nothing to stop three releases of one manual
