@@ -25,8 +25,8 @@ def drc_rules_fixture(path: Path, n_rules: int) -> None:
         toc.append([2, f"DRC Rule C{n}", len(pages)])
     pages.append([("2 Messages", 22), ("Messages the rule checker prints.", 11)])
     toc.append([1, "2 Messages", len(pages)])
-    pages.append([("SEL-003", 18), ("Selection failed for the given object.", 11)])
-    toc.append([2, "SEL-003", len(pages)])
+    pages.append([("WDG-003", 18), ("Selection failed for the given object.", 11)])
+    toc.append([2, "WDG-003", len(pages)])
     write_pdf(path, pages, toc)
 
 
@@ -67,7 +67,7 @@ class LogTest(unittest.TestCase):
         doc = coll / "docs" / "rules"
         m = json.loads((doc / "manifest.json").read_text(encoding="utf-8"))
         owners = {s["command"] for s in m["sections"] if s.get("command")}
-        self.assertEqual(owners, {f"DRC Rule C{n}" for n in range(1, 23)} | {"SEL-003"})
+        self.assertEqual(owners, {f"DRC Rule C{n}" for n in range(1, 23)} | {"WDG-003"})
         for s in m["sections"]:
             case = re.search(r"clock case (\d+)", (doc / s["file"]).read_text(encoding="utf-8"))
             if case:
@@ -87,7 +87,7 @@ class LogTest(unittest.TestCase):
 
         log = "\n".join([
             "Warning: Rule C3 (clock not held) was violated 4 times.",
-            "Information: Selection failed (SEL-003)",
+            "Information: Selection failed (WDG-003)",
             "Error: Rule C12 (clock input failed) was violated 1 times.",
             "Warning: Rule C3 (clock not held) was violated 4 times.",
             "Warning: something else (ZZZ-123)",

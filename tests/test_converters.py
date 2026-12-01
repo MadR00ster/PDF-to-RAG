@@ -130,17 +130,17 @@ class ConverterTest(unittest.TestCase):
         chapter after it: measured against located pages, 14-23% of the
         parents it gave across 13 real manuals were right.
 
-        First the shape of silicon-da-loc-data-intg, written by hand: heading
+        First the shape of one real guide, written by hand: heading
         levels from font size put the preface at 2 and the chapter's own
         opening chunk, marked (intro), at 4, so the walk never popped the
         preface. Then the same inversion end to end, where the small-set
         chapter heading lands inside the preface's chunk.
         """
-        corpus = self.tmp / "SiliconCorpus"
-        doc_dir = corpus / "docs" / "silicon"
+        corpus = self.tmp / "WidgetCorpus"
+        doc_dir = corpus / "docs" / "widget"
         (doc_dir / "sections").mkdir(parents=True)
-        shape = [("About This Guide", 2), ("1 Normalized File Formats (intro)", 4),
-                 ("Data Loading Modes", 4), ("Example", 5), ("Parametric Data", 4),
+        shape = [("About This Guide", 2), ("1 Widget File Formats (intro)", 4),
+                 ("Gadget Loading Modes", 4), ("Example", 5), ("Sample Data", 4),
                  ("Header", 5), ("Table", 6)]
         sections = []
         for n, (heading, level) in enumerate(shape, start=1):
@@ -148,10 +148,10 @@ class ConverterTest(unittest.TestCase):
             text = f"## {heading.replace(' (intro)', '')}\n\nText of {heading}.\n"
             (doc_dir / name).write_text(text, encoding="utf-8")
             sections.append({"file": name, "heading": heading, "level": level, "chars": len(text)})
-        toc = [[1, "About This Guide", 1], [1, "1 Normalized File Formats", 2],
-               [2, "Data Loading Modes", 3], [2, "Parametric Data", 4], [3, "Header", 4]]
+        toc = [[1, "About This Guide", 1], [1, "1 Widget File Formats", 2],
+               [2, "Gadget Loading Modes", 3], [2, "Sample Data", 4], [3, "Header", 4]]
         (doc_dir / "manifest.json").write_text(json.dumps({
-            "source_pdf": "silicon.pdf", "title": "Data Integration Guide", "slug": "silicon",
+            "source_pdf": "widget.pdf", "title": "Widget Integration Guide", "slug": "widget",
             "page_count": 4, "toc": [{"level": l, "title": t, "page": p} for l, t, p in toc],
             "sections": sections}), encoding="utf-8")
         r = run("enrich_chunks.py", str(corpus))
@@ -160,9 +160,9 @@ class ConverterTest(unittest.TestCase):
                   json.loads((doc_dir / "manifest.json").read_text(encoding="utf-8"))["sections"]]
         self.assertFalse([c for c in crumbs if "About This Guide" in c],
                          f"the preface is still a parent: {crumbs}")
-        self.assertEqual(crumbs[2], "Data Integration Guide › 1 Normalized File Formats")
-        self.assertEqual(crumbs[5], "Data Integration Guide › 1 Normalized File Formats › Parametric Data")
-        self.assertEqual(crumbs[3], "Data Integration Guide",
+        self.assertEqual(crumbs[2], "Widget Integration Guide › 1 Widget File Formats")
+        self.assertEqual(crumbs[5], "Widget Integration Guide › 1 Widget File Formats › Sample Data")
+        self.assertEqual(crumbs[3], "Widget Integration Guide",
                          "a heading the TOC does not list inherited a parent")
 
         # The same entry matched again further on must not displace the chunk
@@ -190,9 +190,9 @@ class ConverterTest(unittest.TestCase):
 
         m = json.loads((corpus / "docs" / "formats" / "manifest.json").read_text(encoding="utf-8"))
         crumbs = {s["heading"]: s["breadcrumb"] for s in m["sections"]}
-        self.assertEqual(crumbs.get("Data Loading"), "Formats Guide › Normalized Formats",
+        self.assertEqual(crumbs.get("Gadget Loading"), "Formats Guide › Widget Formats",
                          f"parent not taken from the TOC: {crumbs}")
-        self.assertEqual(crumbs.get("Parametric Data"), "Formats Guide › Normalized Formats")
+        self.assertEqual(crumbs.get("Sample Data"), "Formats Guide › Widget Formats")
         self.assertEqual(crumbs.get("About This Guide"), "Formats Guide")
         r = run("enrich_chunks.py", str(corpus))
         self.assertIn("0 changed", r.stdout, "a second run changed something")
@@ -228,7 +228,7 @@ class ConverterTest(unittest.TestCase):
         self.assertRegex(r.stdout, r"!! no TOC level has 20 titles", "a declined attribution passed quietly")
 
     def test_06b_message_codes_are_entries(self):
-        """An error-message catalogue (ADES-002, CMD-082) is a reference too.
+        """An error-message catalogue (WDG-002, GDT-082) is a reference too.
 
         Its TOC titles have no underscore, so an identifier-only test found no
         command level and a 3,776-page catalogue came out with 0% attributed.
@@ -240,11 +240,11 @@ class ConverterTest(unittest.TestCase):
             mods[name] = importlib.util.module_from_spec(spec)
             sys.modules[name] = mods[name]
             spec.loader.exec_module(mods[name])
-        toc = [[1, "Messages", 3], [2, "ADES", 3]] + [
-            [3, f"ADES-{n:03d}", 3 + n // 2] for n in range(2, 40)]
+        toc = [[1, "Messages", 3], [2, "WDG", 3]] + [
+            [3, f"WDG-{n:03d}", 3 + n // 2] for n in range(2, 40)]
         self.assertEqual(mods["rebuild_reference"].pick_command_level(toc), 3)
         looks = mods["pick_extractor"].looks_like_entry
-        self.assertTrue(looks("CMD-082"))
+        self.assertTrue(looks("GDT-082"))
         self.assertFalse(looks("Chapter 4"))
         self.assertFalse(looks("Getting Started"))
 
@@ -261,7 +261,7 @@ class ConverterTest(unittest.TestCase):
         """A heading that matches a TOC title elsewhere in the document anchors
         nothing. Titles repeat ("Syntax" under every construct) and overviews
         name features chapters before their own section; the nearest-title
-        rule labelled 114 production chunks with ancestry from up to 1,200
+        rule labelled 114 chunks of the live corpus with ancestry from up to 1,200
         pages away, as `anchored`. Runs without Docling: resolution is plain
         TOC and page arithmetic."""
         import importlib.util
@@ -363,16 +363,16 @@ class ConverterTest(unittest.TestCase):
         all, and a footer carrying the page label is stripped.
 
         Dictionary mode split on every bold line and never packed the pieces
-        back, so tshell-ref's examples came out one command per 110-byte
+        back, so one reference's examples came out one command per 110-byte
         chunk, headed by another command's name. Its "N-NNN Software Version
         2026.2" footer was left in 3,070 of 4,511 chunks: the furniture rule
         looked for lines repeated as themselves, and a page label never is.
         """
-        from _support import tessent_reference_fixture
-        corpus = self.tmp / "TessentRefCorpus"
+        from _support import bold_example_reference_fixture
+        corpus = self.tmp / "BoldExampleRefCorpus"
         (corpus / "docs").mkdir(parents=True)
         pdf = corpus / "tref.pdf"
-        tessent_reference_fixture(pdf, 40)
+        bold_example_reference_fixture(pdf, 40)
         r = run("rebuild_reference.py", str(pdf), "--title", "Widget Shell Reference", "--slug", "tref")
         self.assertEqual(r.returncode, 0, r.stderr)
         slug_dir = corpus / "docs" / "tref"
@@ -397,14 +397,14 @@ class ConverterTest(unittest.TestCase):
 
     def test_11c_titles_are_compared_without_trademark_signs_and_highlight_tags(self):
         enrich = load_script("enrich_chunks")
-        title = "Yield Explorer® Data Guide"
-        pages = [f"Body {n} has its own words here." + chr(10)*2 + "<mark>Yield Explorer Data Guide</mark>" + chr(10) for n in range(6)]
-        self.assertTrue(any("Yield Explorer Data Guide" in line for line in enrich.detect_furniture(pages, title)),
+        title = "Widget Explorer® Data Guide"
+        pages = [f"Body {n} has its own words here." + chr(10)*2 + "<mark>Widget Explorer Data Guide</mark>" + chr(10) for n in range(6)]
+        self.assertTrue(any("Widget Explorer Data Guide" in line for line in enrich.detect_furniture(pages, title)),
                         "a <mark>-wrapped running title was kept although the title carries a (R)")
-        # A title cut by highlight tags around its apostrophe, as IJTAG's is.
-        split = "<mark>Tessent™ IJTAG User</mark> ’ <mark>s Manual, v2022.4</mark>"
+        # A title cut by highlight tags around its apostrophe, as one guide's is.
+        split = "<mark>Widget™ Gadget User</mark> ’ <mark>s Manual, v2022.4</mark>"
         pages = ["Body " + str(n) + " has its own words here." + chr(10) * 2 + split + chr(10) for n in range(6)]
-        found = enrich.detect_furniture(pages, "Tessent™ IJTAG User’s Manual")
+        found = enrich.detect_furniture(pages, "Widget™ Gadget User’s Manual")
         self.assertIn(split, found, "a running title split by tags around its apostrophe was kept")
         # Numbered prose is not a page label however often it repeats.
         prose = [f"Part {n}" + chr(10) * 2 + f"Fix the clock case {n}." + chr(10) for n in range(25)]
@@ -414,7 +414,7 @@ class ConverterTest(unittest.TestCase):
         """A script printed in a manual keeps its comment lines flush left, so
         the text layer holds "#  ------  -----" and a bare "#". Each was cut at
         as a heading and left a chunk that was only that line: 12 such chunks
-        in three of production's manuals, 23 more in the reference rebuilt."""
+        in three of the live corpus's manuals, 23 more in the reference rebuilt."""
         cm = load_script("convert_manual")
         nl = chr(10)
         md = nl.join(["# Setup", "", "Install the tool first.", "",
@@ -456,8 +456,8 @@ class ConverterTest(unittest.TestCase):
 
     def test_11g_docling_breadcrumbs_collapse_a_line_separator_in_a_bookmark(self):
         """convert_docling.py read bookmarks with `doc.get_toc()` and wrote the
-        U+2028 inside a title into the breadcrumb, which failed two Tessent
-        manuals in the bake-off (`breadcrumb-file-mismatch`, `furniture`). It
+        U+2028 inside a title into the breadcrumb, which failed two of one
+        vendor's manuals in a converter comparison (`breadcrumb-file-mismatch`, `furniture`). It
         now reads them through the same `outline` as convert_manual.py. Runs
         without Docling: the TOC step and the ancestry it feeds are plain
         list work."""
@@ -486,19 +486,19 @@ class ConverterTest(unittest.TestCase):
         pdf.close()
 
     def test_11h_a_heading_the_text_layer_garbled_still_starts_its_entry(self):
-        """tshell-ref 2022.4 writes the heading of "Core Mapping for ATPG and
-        Scan Pattern Retargeting Rules (R Rules)" with letters dropped, so no
+        """One edition of a command reference writes the heading of "Beta
+        Mapping and Retargeting Rules (B Rules)" with letters dropped, so no
         line was the title, and the first line that was came ten pages on (the
         running header, alone on a line from then on): the entry before it kept
         three chunks that were not its own. A heading is looked for on its
         bookmark's page, by its words and then by nearly its words, before any
         later page is looked at, and a wrong one is never taken."""
         cm = load_script("convert_manual")
-        title = "Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)"
-        # The page as pymupdf4llm gave it (lines copied from tshell_ref_2022_4.pdf, page 3514).
-        page = ("Design Rule Checking **Core Mapping for ATPG and Scan Pattern Retargeting Rules (R Rules)** \n\n"
-                "#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** **<u>g g ( )</u>** \n\n"
-                "Prior to performing core mapping for ATPG and scan pattern retargeting, check the rules. \n")
+        title = "Beta Mapping and Retargeting Rules (B Rules)"
+        # The page as pymupdf4llm gave it (the shape of a real page: a running header, the garbled heading).
+        page = ("Rule Checking **Beta Mapping and Retargeting Rules (B Rules)** \n\n"
+                "#### **Beta Mapping and Retar etin Rules B Rules** **<u>g g ( )</u>** \n\n"
+                "Prior to beta mapping and retargeting, check the rules. \n")
         garbled = page.index("####")
         self.assertEqual(cm.find_heading(page, 0, len(page), title, set()), garbled)
         # Exactly the title wins over a line that is only like it.
@@ -508,45 +508,45 @@ class ConverterTest(unittest.TestCase):
         header_only = page.replace(page[garbled:page.index("Prior to")], "")
         self.assertIsNone(cm.find_heading(header_only, 0, len(header_only), title, set()))
         # A line that is another bookmark's exact title is never this one's, however alike.
-        edt = "set_edt_options"
-        other = "## **set_edt_option**\n\nBody.\n"
-        self.assertIsNone(cm.find_heading(other, 0, len(other), edt, {cm.heading_key("set_edt_option")}))
-        self.assertEqual(cm.find_heading(other, 0, len(other), edt, set()), 0, "the test's near miss is not near")
-        # Short titles are exact or nothing: R1 and R2 are entries of their own.
-        r1 = "###### **R1**\n\nBody.\n"
-        self.assertIsNone(cm.find_heading(r1, 0, len(r1), "R2", set()))
+        widget = "set_widget_options"
+        other = "## **set_widget_option**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(other, 0, len(other), widget, {cm.heading_key("set_widget_option")}))
+        self.assertEqual(cm.find_heading(other, 0, len(other), widget, set()), 0, "the test's near miss is not near")
+        # Short titles are exact or nothing: B1 and B2 are entries of their own.
+        r1 = "###### **B1**\n\nBody.\n"
+        self.assertIsNone(cm.find_heading(r1, 0, len(r1), "B2", set()))
         # Two different lines equally near: no owner is guessed.
-        twice = ("#### **Core Mapping for ATPG and Scan Pattern Retar etin Rules R Rules** \n\nx \n\n"
-                 "#### **Core Mapping for ATPG and Scan Pattern Retarg etin Rules R Rules** \n")
+        twice = ("#### **Beta Mapping and Retar etin Rules B Rules** \n\nx \n\n"
+                 "#### **Beta Mapping and Retarg etin Rules B Rules** \n")
         self.assertIsNone(cm.find_heading(twice, 0, len(twice), title, set()))
 
     def test_11i_the_entry_after_a_garbled_heading_owns_its_own_pages(self):
         """The same, through the reference converter. Page 3 is where the
-        R Rules bookmark points, its heading garbled; page 4 sets the title
+        B Rules bookmark points, its heading garbled; page 4 sets the title
         in bold on a line of its own, the shape that used to be taken for it."""
         doc = pymupdf.open()
-        toc = [[1, "Design Rules", 1], [2, "Procedure Rules (P Rules)", 1],
-               [2, "Core Mapping for Scan Retargeting Rules (R Rules)", 3]]
+        toc = [[1, "Design Rules", 1], [2, "Alpha Rules (A Rules)", 1],
+               [2, "Beta Mapping and Retargeting Rules (B Rules)", 3]]
 
         def page_of(heading: str, body: list[str], header: str | None = None, bold_title: bool = False):
             pg = doc.new_page()
-            pg.insert_text((72, 40), header or "Design Rule Checking", fontsize=8)
+            pg.insert_text((72, 40), header or "Rule Checking", fontsize=8)
             y = 72
             if heading:
                 pg.insert_text((72, y), heading, fontsize=20)
                 y += 36
             if bold_title:
-                pg.insert_text((72, y), "Core Mapping for Scan Retargeting Rules (R Rules)", fontsize=11, fontname="hebo")
+                pg.insert_text((72, y), "Beta Mapping and Retargeting Rules (B Rules)", fontsize=11, fontname="hebo")
                 y += 24
             for line in body:
                 pg.insert_text((72, y), line, fontsize=11)
                 y += 18
         page_of("Design Rules", ["This chapter lists the design rules of the flow."])
-        page_of("", ["P1 checks that every procedure is defined before it is called.", "marker-p1-last."])
-        page_of("Core Mapping for Scan Retar etin Rules R Rules",
-                ["R1 checks that core mapping is done before retargeting.", "marker-r1-first."],
-                header="Design Rule Checking Core Mapping for Scan Retargeting Rules (R Rules)")
-        page_of("", ["R2 checks the pin mapping of the core.", "marker-r2-later."], bold_title=True)
+        page_of("", ["A1 checks that every procedure is defined before it is called.", "marker-a1-last."])
+        page_of("Beta Mapping and Retar etin Rules B Rules",
+                ["B1 checks that core mapping is done before retargeting.", "marker-b1-first."],
+                header="Rule Checking Beta Mapping and Retargeting Rules (B Rules)")
+        page_of("", ["B2 checks the pin mapping of the core.", "marker-b2-later."], bold_title=True)
         doc.set_toc(toc)
         coll = self.tmp / "GarbledHeading"
         (coll / "docs").mkdir(parents=True)
@@ -559,29 +559,29 @@ class ConverterTest(unittest.TestCase):
         owner = {}
         for sec in m["sections"]:
             body = (coll / "docs" / "rules" / sec["file"]).read_text(encoding="utf-8")
-            for marker in ("marker-p1-last", "marker-r1-first", "marker-r2-later"):
+            for marker in ("marker-a1-last", "marker-b1-first", "marker-b2-later"):
                 if marker in body:
                     owner[marker] = sec["command"]
-        self.assertEqual(owner, {"marker-p1-last": "Procedure Rules (P Rules)",
-                                 "marker-r1-first": "Core Mapping for Scan Retargeting Rules (R Rules)",
-                                 "marker-r2-later": "Core Mapping for Scan Retargeting Rules (R Rules)"})
+        self.assertEqual(owner, {"marker-a1-last": "Alpha Rules (A Rules)",
+                                 "marker-b1-first": "Beta Mapping and Retargeting Rules (B Rules)",
+                                 "marker-b2-later": "Beta Mapping and Retargeting Rules (B Rules)"})
 
     def test_11j_a_page_label_in_a_highlight_tag_is_furniture_like_a_bare_one(self):
-        """Older Tessent editions set the page number as `**<mark>3654</mark>**`
+        """Older editions of one vendor's manuals set the page number as `**<mark>3654</mark>**`
         under a running title in a highlight tag. A bare number beside furniture
         was always dropped; this one was not, so it opened a chunk of its own in
-        1,991 of tshell-ref 2022.4's 2,115 chunks and `compare_versions` showed
+        1,991 of one older edition's 2,115 chunks and `compare_versions` showed
         it as a difference from the edition that has no such line."""
         ec = load_script("enrich_chunks")
-        title = "Tessent Shell Reference Manual"
-        footer = ["<mark>Tessent™ Shell Reference Manual, v2022.4</mark> ", "",
+        title = "Widget Shell Reference Manual"
+        footer = ["<mark>Widget™ Shell Reference Manual, v2022.4</mark> ", "",
                   "**<mark>{n}</mark>** ", "",
-                  "Note - Viewing PDF files within a web browser causes some links not to function. "
-                  "Use HTML for full navigation. ", ""]            # lines copied from tshell_ref_2022_4.pdf, page 1600
+                  "Note - Viewing PDF files within a browser causes some links not to work. "
+                  "Use the online version for full navigation. ", ""]            # the shape of a real page footer
         pages = [f"Body of page {n} says something of its own.\n\n" + "\n".join(footer).format(n=1600 + n)
                  for n in range(6)]
         furniture = ec.detect_furniture(pages, title)
-        self.assertIn("<mark>Tessent™ Shell Reference Manual, v2022.4</mark>", furniture)
+        self.assertIn("<mark>Widget™ Shell Reference Manual, v2022.4</mark>", furniture)
         for n, page in enumerate(pages):
             kept, dropped = ec.strip_furniture(page, furniture)
             self.assertNotIn(f"<mark>{1600 + n}</mark>", kept, "the page label was left in")
@@ -594,8 +594,8 @@ class ConverterTest(unittest.TestCase):
         self.assertEqual(ec.strip_furniture(alone, set())[0], alone)
 
     def test_11k_a_bookmarks_title_and_the_entry_the_page_is_in_is_a_running_header(self):
-        """tshell-ref 2022.4 and 2025.2 head each page "Command Dictionary
-        (Ra-Report_i) register_drc": the chapter's bookmark and the command
+        """Two editions of a command reference head each page "Command Reference
+        (Ra-Report_i) register_widget": the chapter's bookmark and the command
         the page is in, 1,262 and 1,343 chunks of them. It never repeats as
         itself, and it has an underscore and brackets, so it passed for code
         and `compare_versions` showed the next command's name leaking into an
@@ -603,20 +603,20 @@ class ConverterTest(unittest.TestCase):
         enough different words, is furniture; nothing else beginning like a
         title is."""
         ec = load_script("enrich_chunks")
-        title = "Tessent Shell Reference Manual"
-        chapter = "Command Dictionary (Ra-Report_i)"
-        commands = [f"report_widget_{n:02d}" for n in range(14)] + ["register_drc", "read_cell_library"]
+        title = "Widget Shell Reference Manual"
+        chapter = "Command Reference (Ra-Report_i)"
+        commands = [f"report_widget_{n:02d}" for n in range(14)] + ["register_widget", "read_cell_library"]
         pages = [f"{chapter} **{name}** \n\n**Table 6-4. Mode values** \n\nBody of the page of {name}.\n"
                  for name in commands]
-        # The bookmark says "Chapter 6 Command Dictionary (Ra-Report_i)"; the page prints it without the chapter.
-        toc = ["Tessent Shell Reference Manual", "Chapter 6 " + chapter, "register_drc", "Data Models"]
+        # The bookmark says "Chapter 6 Command Reference (Ra-Report_i)"; the page prints it without the chapter.
+        toc = ["Widget Shell Reference Manual", "Chapter 6 " + chapter, "register_widget", "Data Models"]
         furniture = ec.detect_furniture(pages, title, toc)
         for name in commands:
             self.assertIn(f"{chapter} **{name}**", furniture)
         kept, dropped = ec.strip_furniture(pages[14], furniture)
         self.assertEqual(dropped, 1)
         self.assertNotIn(chapter, kept)
-        self.assertIn("Body of the page of register_drc.", kept)
+        self.assertIn("Body of the page of register_widget.", kept)
         self.assertIn("**Table 6-4. Mode values**", kept)
         # No bookmarks given, nothing to say the words are a chapter's: as before.
         self.assertEqual(ec.detect_furniture(pages, title), set())
@@ -625,7 +625,7 @@ class ConverterTest(unittest.TestCase):
         self.assertEqual(ec.detect_furniture(phrase, title, toc), set())
         # Too few pages, or too few different last words.
         self.assertEqual(ec.detect_furniture(pages[:6], title, toc), set())
-        same = [f"{chapter} **register_drc** \n\nBody {n}.\n" for n in range(16)]
+        same = [f"{chapter} **register_widget** \n\nBody {n}.\n" for n in range(16)]
         self.assertEqual(ec.detect_furniture(same, title, toc), set())
         # A sentence that begins with the title is prose, even on every page.
         prose = [f"{chapter} lists {name} first in the table.\n" for name in commands]
@@ -636,7 +636,7 @@ class ConverterTest(unittest.TestCase):
 
     def test_11e_a_run_of_one_line_headings_is_one_chunk(self):
         """A slide-like page sets each caption in a larger font, which the
-        extractor writes as a heading, and every one was a cut: bsdxg came out
+        extractor writes as a heading, and every one was a cut: one 227-page guide came out
         as 152 chunks with a median of 314 characters, 51 of them under 200,
         where the conversion it replaced had 81 with a median over 5,000.
         Chunks under MIN_CHUNK are joined to the next, so a chunk is a heading
@@ -795,22 +795,22 @@ class ConverterTest(unittest.TestCase):
 
     def test_34_a_line_that_only_begins_the_title_is_kept(self):
         """The running-title rule matched any prefix of the title, so a plain
-        "Design Compiler" line in three sections was deleted as furniture."""
+        "Widget Studio" line in three sections was deleted as furniture."""
         ec = load_script("enrich_chunks")
-        title = "Design Compiler User Guide"
+        title = "Widget Studio User Guide"
 
         def furniture_for(line: str) -> set:
             texts = [f"## Part {n}\n\nBody of part {n}.\n\n{line}\n" for n in range(4)]
             return ec.detect_furniture(texts, title)
 
-        self.assertEqual(furniture_for("Design Compiler"), set(), "the product name alone was taken for furniture")
-        for line in ("Design Compiler User Guide conventions are listed below",
-                     "Design Compiler User Guides"):
+        self.assertEqual(furniture_for("Widget Studio"), set(), "the product name alone was taken for furniture")
+        for line in ("Widget Studio User Guide conventions are listed below",
+                     "Widget Studio User Guides"):
             self.assertEqual(furniture_for(line), set(), f"{line!r} only starts with the title")
-        self.assertEqual(ec.detect_furniture([f"## P{n}\n\nDCShell starts the Flow.\n" for n in range(4)], "DC"),
+        self.assertEqual(ec.detect_furniture([f"## P{n}\n\nWSShell starts the Flow.\n" for n in range(4)], "WS"),
                          set(), "a short title matched the start of a word")
-        for line in ("Design Compiler User Guide", "Design Compiler User Guide V-2024.06",
-                     "Design Compiler User"):       # 77% of the title
+        for line in ("Widget Studio User Guide", "Widget Studio User Guide V-2024.06",
+                     "Widget Studio User"):       # 77% of the title
             self.assertIn(line, furniture_for(line), f"{line!r} is the running title")
 
         # --list-furniture names every distinct line, with or without --dry-run.
@@ -1009,7 +1009,7 @@ class ConverterTest(unittest.TestCase):
         editions, enrich, checker = load_script("editions"), load_script("enrich_chunks"), load_script("check_corpus")
         inputs = ["", "   ", "Hello World", "**Bold** Heading", "__Under_score__", "`code`", "# Title", "### # x",
                   "1.2.3 Numbered", "1. Intro", "Chapter 4: Foo", "Appendix A  Bar", "Section 12. Baz", "Ünïcode Straße",
-                  "\u0130stanbul", "Kelvin \u212a", "a" * 100, "x" * 59 + " y", "---", "set_scan_configuration -chain_count",
+                  "\u0130stanbul", "Kelvin \u212a", "a" * 100, "x" * 59 + " y", "---", "set_widget_configuration -widget_count",
                   "  spaced   out  ", "**", "****", "* *", "## **Bold heading**", "_a_ b _c_", "\uff21\uff22\uff23", "tab\there", "\n"]
 
         def old_manual(text, maxlen=60):

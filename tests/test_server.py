@@ -197,7 +197,7 @@ class ServerTest(unittest.TestCase):
 
     def test_37_an_entity_named_in_a_question_is_boosted(self):
         """The boost fired only where the query was the bare identifier, so
-        "what does set_scan_configuration do" got none; and an entity called
+        "what does set_widget_configuration do" got none; and an entity called
         `set` was boosted by "set the clock"."""
         server = load_script("mcp_server")
 
@@ -205,19 +205,19 @@ class ServerTest(unittest.TestCase):
             row = {"score": 0.0, "entity": entity, "heading": heading, "chars": 1000, "noise": 0}
             return server.rank_adjust(row, query)
 
-        scan = "set_scan_configuration"
+        scan = "set_widget_configuration"
         for entity, query, want in (
                 (scan, scan, -6.0),
-                (scan, "set_scan_configuration -chain_count", -6.0),
-                (scan, "what does set_scan_configuration do?", -6.0),
-                (scan, "-chain_count option of set_scan_configuration", -6.0),
-                (scan, "set scan configuration", -6.0),
-                (scan, "scan configuration", 0.0),
+                (scan, "set_widget_configuration -widget_count", -6.0),
+                (scan, "what does set_widget_configuration do?", -6.0),
+                (scan, "-widget_count option of set_widget_configuration", -6.0),
+                (scan, "set widget configuration", -6.0),
+                (scan, "widget configuration", 0.0),
                 ("set", "set", -6.0),
                 ("set", "how do I set the clock", 0.0),
                 ("set", "options of `set`", -6.0),
-                ("tessent -shell", "how to start tessent -shell in batch", -6.0),
-                ("ADES-002", "what does ADES-002 mean", -6.0)):
+                ("widget -shell", "how to start widget -shell in batch", -6.0),
+                ("WDG-002", "what does WDG-002 mean", -6.0)):
             with self.subTest(entity=entity, query=query):
                 self.assertEqual(adjust(entity, query), want)
         for heading, query, want in (("Timing Analysis", "i a", 0.0),
@@ -229,7 +229,7 @@ class ServerTest(unittest.TestCase):
 
         # the server writes the message-code pattern out; it must agree with the shared one
         common = load_script("_common")
-        for sample in ("ADES-002", "CMD-082", "ades-002", "X-1", "ADES-002x", "AB-12345", "ABCDEFGHIJK-12"):
+        for sample in ("WDG-002", "GDT-082", "wdg-002", "X-1", "WDG-002x", "AB-12345", "ABCDEFGHIJK-12"):
             self.assertEqual(bool(common.MESSAGE_CODE_RE.match(sample)),
                              bool(server.MESSAGE_CODE_RE.fullmatch(sample)), sample)
 
@@ -454,8 +454,8 @@ class ServerTest(unittest.TestCase):
 
         # the server's rule for an identifier and the index's are the same rule
         build, server = load_script("build_search_db"), load_script("mcp_server")
-        for sample in ("set_widget_option", "`set_widget_option`,", "-value", "-", "ADES-002", "ades-002", "X-1",
-                       "ADES-002x", "set", "word.", "a_b."):
+        for sample in ("set_widget_option", "`set_widget_option`,", "-value", "-", "WDG-002", "wdg-002", "X-1",
+                       "WDG-002x", "set", "word.", "a_b."):
             self.assertEqual(bool(build.identifiers(sample)), any(ident for _t, ident in server.query_tokens(sample)), sample)
             self.assertEqual(build.identifiers(sample), [t for t, ident in server.query_tokens(sample) if ident], sample)
 

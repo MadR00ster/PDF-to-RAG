@@ -57,7 +57,7 @@ class EditionsTest(unittest.TestCase):
     def test_20_a_pdf_from_new_docs_is_filed_under_source(self):
         """The inbox empties into source/, and the release comes off the cover.
 
-        Vendors reuse a filename from one release to the next (ptug.pdf), so
+        Vendors reuse a filename from one release to the next (guide.pdf), so
         the second gadget.pdf must not overwrite the first: it takes its
         version on the end. The same file dropped in twice is not an edition.
         """
@@ -112,8 +112,8 @@ class EditionsTest(unittest.TestCase):
         self.assertEqual(editions.default_doc_id("guide-4-1", "4.1"), "guide")
         self.assertEqual(editions.default_doc_id("guide-42", "4.1"), "guide-42",
                          "a number in the manual's name was taken for its version")
-        self.assertEqual(editions.default_doc_id("tshell-ref-2026-2", "2026.2"), "tshell-ref")
-        self.assertEqual(editions.default_doc_id("mbist-useref-2025-2", "2023.1"), "mbist-useref")
+        self.assertEqual(editions.default_doc_id("widget-ref-2026-2", "2026.2"), "widget-ref")
+        self.assertEqual(editions.default_doc_id("gizmo-useref-2025-2", "2023.1"), "gizmo-useref")
 
         coll = self.tmp / "Numbered" / "Tools"
         for folder in ("new_docs", "docs"):
@@ -168,7 +168,7 @@ class EditionsTest(unittest.TestCase):
         self.assertEqual(editions.read_cover(packed).version, "2026.1-SP2",
                          "a filename read without its service pack contradicted the cover")
         self.assertEqual(editions.filename_version("guide_2026.1.3.pdf"), "2026.1.3")
-        self.assertEqual(editions.filename_version("tshell_ref_2026_2.pdf"), "2026.2")
+        self.assertEqual(editions.filename_version("widget_ref_2026_2.pdf"), "2026.2")
         # Digits after the release in a filename are a revision counter or a
         # date as often as part of the version. They do not contradict a cover
         # that gives the release they follow; another release does.
@@ -778,10 +778,10 @@ class EditionsTest(unittest.TestCase):
         # PDFs at the root and below it at once: both are reported, so the
         # caller can refuse a layout whose first conversion hides the rest.
         fresh = self.tmp / "WaitingBoth"
-        for folder in (fresh, fresh / "Synopsys"):
+        for folder in (fresh, fresh / "Gadgets"):
             (folder / "new_docs").mkdir(parents=True)
             write_pdf(folder / "new_docs" / "first.pdf", [[("One", 12)]], [])
-        self.assertEqual(editions.waiting_collections(fresh), [fresh, fresh / "Synopsys"])
+        self.assertEqual(editions.waiting_collections(fresh), [fresh, fresh / "Gadgets"])
 
     def test_25g_a_build_that_cannot_be_moved_in_puts_the_old_document_back(self):
         """publish() moves docs/<slug>/ aside, then the new build in. Between
@@ -815,7 +815,7 @@ class EditionsTest(unittest.TestCase):
         self.assertEqual((backup / "manifest.json").read_text(encoding="utf-8"), '{"old": true}\n')
 
     def test_25c_a_filed_pdf_is_never_overwritten(self):
-        """PTUG.PDF is a PDF, and a filed one is never replaced.
+        """GUIDE.PDF is a PDF, and a filed one is never replaced.
 
         A glob for *.pdf does not see it where filenames are case-sensitive,
         so the next release of the same name looked free to file -- and a
@@ -824,16 +824,16 @@ class EditionsTest(unittest.TestCase):
         coll = self.tmp / "Shouting" / "Tools"
         for folder in ("new_docs", "source", "docs"):
             (coll / folder).mkdir(parents=True)
-        gadget_fixture(coll / "source" / "PTUG.PDF", "2025.1", ["Setup"])
+        gadget_fixture(coll / "source" / "GUIDE.PDF", "2025.1", ["Setup"])
         editions = load_script("editions")
-        self.assertEqual([p.name for p in editions.filed_pdfs(coll)], ["PTUG.PDF"])
+        self.assertEqual([p.name for p in editions.filed_pdfs(coll)], ["GUIDE.PDF"])
 
-        gadget_fixture(coll / "new_docs" / "PTUG.PDF", "2026.1", ["Setup", "Extras"])
-        r = run("convert_manual.py", str(coll / "new_docs" / "PTUG.PDF"), "--title", "Tool Guide")
+        gadget_fixture(coll / "new_docs" / "GUIDE.PDF", "2026.1", ["Setup", "Extras"])
+        r = run("convert_manual.py", str(coll / "new_docs" / "GUIDE.PDF"), "--title", "Tool Guide")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        m = json.loads((coll / "docs" / "ptug-2026-1" / "manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(m["source_pdf"], "PTUG_2026.1.PDF")
-        first = pymupdf.open(str(coll / "source" / "PTUG.PDF"))
+        m = json.loads((coll / "docs" / "guide-2026-1" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(m["source_pdf"], "GUIDE_2026.1.PDF")
+        first = pymupdf.open(str(coll / "source" / "GUIDE.PDF"))
         self.assertIn("2025.1", first[0].get_text(), "the PDF already filed was replaced by the new release")
         first.close()
 

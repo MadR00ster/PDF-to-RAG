@@ -451,17 +451,17 @@ class HttpTest(unittest.TestCase):
 
     def test_59g_client_settings_are_printed_without_the_token(self):
         r = subprocess.run([PY, str(SCRIPTS / "mcp_server.py"), "--print-client-config", "https://docs.example.com/mcp",
-                            "--name", "eda-docs"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                            "--name", "widget-docs"], capture_output=True, text=True, encoding="utf-8", errors="replace",
                            cwd=self.tmp, env={k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_DB"})
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)         # no index is needed to print them
         parts = re.split(r"^# .*$", r.stdout, flags=re.M)
         vscode, cursor = (json.loads(p) for p in parts[1:3])
-        server = vscode["servers"]["eda-docs"]
+        server = vscode["servers"]["widget-docs"]
         self.assertEqual((server["type"], server["url"]), ("http", "https://docs.example.com/mcp"))
         self.assertEqual(server["headers"]["Authorization"], "Bearer ${input:pdf-to-rag-token}")
         asked = vscode["inputs"][0]
         self.assertEqual((asked["id"], asked["type"], asked["password"]), ("pdf-to-rag-token", "promptString", True))
-        entry = cursor["mcpServers"]["eda-docs"]
+        entry = cursor["mcpServers"]["widget-docs"]
         self.assertEqual(entry["url"], "https://docs.example.com/mcp")
         self.assertEqual(entry["headers"]["Authorization"], "Bearer ${env:PDF_TO_RAG_TOKEN}")
         self.assertIn(".vscode/mcp.json", r.stdout)

@@ -162,8 +162,8 @@ def inverted_fixture(path: Path) -> None:
     The chapter heading comes out as ### inside the preface's chunk, so a walk
     by heading level keeps the preface as the parent of the whole chapter."""
     pages, toc = [], []
-    for title, size, level in [("About This Guide", 22, 1), ("Normalized Formats", 14, 1),
-                               ("Data Loading", 16, 2), ("Parametric Data", 16, 2)]:
+    for title, size, level in [("About This Guide", 22, 1), ("Widget Formats", 14, 1),
+                               ("Gadget Loading", 16, 2), ("Sample Data", 16, 2)]:
         pages.append([(title, size),
                       (f"This part explains {title.lower()} and how its pages are laid out.", 11)])
         toc.append([level, title, len(pages)])
@@ -214,7 +214,7 @@ def mixed_fixture(path: Path) -> None:
 
 def nested_reference_fixture(path: Path, n_commands: int) -> None:
     """Commands at TOC level 2 under a chapter, then chapters that are not
-    commands -- the tshell-ref shape, with an appendix and a licence after the
+    commands -- the shape of a large command reference, with an appendix and a licence after the
     last entry. Neither belongs to any command."""
     pages = [[("Command Reference", 22), ("This chapter lists every widget command.", 11)]]
     toc = [[1, "Command Reference", 1]]
@@ -230,8 +230,8 @@ def nested_reference_fixture(path: Path, n_commands: int) -> None:
     write_pdf(path, pages, toc)
 
 
-def tessent_reference_fixture(path: Path, n_commands: int) -> None:
-    """A command reference set the way Tessent's is: each example script's
+def bold_example_reference_fixture(path: Path, n_commands: int) -> None:
+    """A command reference set the way one vendor's is: each example script's
     commands in bold, and a footer carrying the page label on every page."""
     doc = pymupdf.open()
     toc = []
@@ -255,8 +255,8 @@ def tessent_reference_fixture(path: Path, n_commands: int) -> None:
 
 def figure_fixture(path: Path) -> None:
     """Two captioned figures of the two kinds real manuals mix: a vector block
-    diagram whose labels are real text (Synopsys draws its figures) and a
-    raster image whose words are only pixels (Tessent embeds them)."""
+    diagram whose labels are real text (one vendor draws its figures) and a
+    raster image whose words are only pixels (another embeds them)."""
     doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 72), "Wiring", fontsize=20)

@@ -599,7 +599,7 @@ use will miss — paraphrase, synonym and concept queries are exactly where a
 lexical index is weakest. Say so plainly rather than letting "RAG-ready" imply
 more than was built.
 
-Measure that gap before building for it. On a 24-manual EDA corpus, stemmed
+Measure that gap before building for it. On a 24-manual technical corpus, stemmed
 BM25 put the answer in its top five for 100% of questions naming an identifier,
 90% of naturally worded ones and 73% of questions deliberately reworded to avoid
 the manual's terms. Adding a small general-purpose embedding model with rank

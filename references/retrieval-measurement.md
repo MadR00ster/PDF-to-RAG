@@ -922,11 +922,11 @@ editions of the command reference have 93% and 90% of their chunks owned by an
 entry and 99% and 90% of those name it (2026.2: 93% and 90%).
 
 **The FAIL: the 2022.4 edition of the command reference.** Three chunks (1459
-to 1461, pages 3516 to 3526) are owned by "Procedure Rules (P Rules)", whose
-bookmark spans 3466 to 3514. The next bookmark, "Core Mapping and Retargeting
-Rules (R Rules)" at 3514, was not found as an entry because the PDF's text layer
-writes its heading garbled ("Retar etin Rules R Rules", the `g`s dropped into an
-underline tag), so the text of R1 to R14 went to the entry before it. That is
+to 1461, pages 3516 to 3526) are owned by "Alpha Rules (A Rules)", whose
+bookmark spans 3466 to 3514. The next bookmark, "Beta Mapping and Retargeting
+Rules (B Rules)" at 3514, was not found as an entry because the PDF's text layer
+writes its heading garbled ("Retar etin Rules B Rules", the `g`s dropped into an
+underline tag), so the text of B1 to B14 went to the entry before it. That is
 3 of 2,115 chunks; it is a converter limitation (a heading is matched by its
 text, not by its bookmark's page) and I did not change the converter. `update_corpus.py`
 will stop on this edition for the live corpus until it is fixed or the user
@@ -999,8 +999,8 @@ each with a different X on each page.
 *`compare_versions` per entry, 2022.4 against 2025.2*: 1,213 entries in both,
 1,183 with differences (1,195 before). Lines only in 2022.4: 30,332 before,
 23,085 after (7,337 gone: 4,791 page labels, 1,389 "Command Reference"
-headers, 1,157 other headers or text that moved from the P rules entry to the
-R rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
+headers, 1,157 other headers or text that moved from the A rules entry to the
+B rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
 1,345 "Command Reference" headers, 1,498 other headers). Ten drawn at random
 from each side: 2022.4, six page labels (`**<mark>4956</mark>**` in
 `towidgetport`, ...), two "Command Reference (S) set_widget_matching_options"
@@ -1010,8 +1010,8 @@ and two "Setup Specification LoadWidgetInfo"; 2025.2, six
 difference between the releases.
 
 The same on 121-page excerpts of the PDFs (pages 1540 to 1660 of each
-edition, 3440 to 3560 of 2022.4 for the P and R rules), `main` against the
-branch: header lines 121 to 0 in both editions; the P and R rules excerpt
+edition, 3440 to 3560 of 2022.4 for the A and B rules), `main` against the
+branch: header lines 121 to 0 in both editions; the A and B rules excerpt
 fails `--strict` with `main` (`entity-contradicts-pages` x3) and is clean with
 the branch.
 

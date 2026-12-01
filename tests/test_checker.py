@@ -244,7 +244,7 @@ class CheckerTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout)
         db = load_script("build_search_db")
         checker = load_script("check_corpus")
-        for name in ("Tessent Manual", "tessent-manual", "A", "a-", "Ünïcode", "___", "x.y_z"):
+        for name in ("Widget Manual", "widget-manual", "A", "a-", "Ünïcode", "___", "x.y_z"):
             self.assertEqual(checker.collection_key(name), db.slugify(name), name)
 
     def test_23_checker_catches_edition_defects(self):
