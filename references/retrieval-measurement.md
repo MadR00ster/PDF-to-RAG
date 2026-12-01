@@ -1257,6 +1257,173 @@ scripts that drove it) are on the user's machine under
 `H:\Playground\bakeoff-docling\`, outside the repo, and are not committed;
 its `REPORT.md` has every table above and more.
 
+## Full rebuild (2026-12-01)
+
+The live corpus (34 documents from one vendor's manuals, in two collections)
+was reconverted from its PDFs with the code at `9206dd9` (`main` after #28),
+scored against the live index, and **not swapped in**. Recorded so that nobody
+repeats it for nothing.
+
+**What was run.** Staged beside the corpus, never in it: every document with
+the decisions its old manifest recorded (title, `doc_id`, version and "and
+later", shape, command level) in one `--titles` file, and with its old slug.
+`convert_manual.py` for every document (prose with `--shape prose`, the seven
+command references with `--shape reference --command-level N`), then
+`update_corpus.py` for `enrich_chunks.py`, `extract_figures.py`,
+`ocr_figures.py` (Tesseract's English data was installed, so OCR ran),
+`build_index.py`, `check_corpus.py --strict`, and the index candidate with its
+smoke test. Scored with `eval_search.py` on the 146-question set before and
+after, and compared with `--compare`.
+
+**Decisions taken from the old manifests, and where the code differs.** The old
+manifests carry no `shape`, `command_level` or `converter` (only
+`extractor: docling` on three documents), so those were inferred. Shape: the
+seven documents the old index holds entities for are command references
+(1,319, 1,289, 8,278, 940, 1,334, 452 and 202 commands); the rest are prose.
+Command level: `pick_extractor.py`'s (3, 3, 3, 3, 1, 2, 3). The entity counts of
+the new documents match the old index, except the largest reference (1,322
+against 1,319). Differences from what the code does on its own: one 448-page
+prose guide is "mixed" to `pick_extractor.py` (a hold) and was kept prose, as it
+was; three prose guides (1,413, 779 and 173 pages) were made with Docling
+before and were converted with `convert_manual.py`, the default. One 455-page
+prose guide failed `--strict` under `convert_manual.py`
+(`ancestor-contradicts-pages`, one chunk) and was redone with
+`convert_docling.py`, the documented fallback (12 minutes); it passes.
+`update_corpus.py --titles` cannot set a slug (it comes from the PDF's
+filename, so 12 of the 34 documents would have been named differently), so the
+converter commands it prints were run by hand with `--slug`, and
+`update_corpus.py` ran the rest.
+
+**Timings.** The converters ran in six parallel streams on a 32-core machine,
+up to 11 processes at once, each using every core: about 2.5 hours wall for the
+34 `convert_manual.py` runs (a document of about 1,000 pages took 40 to 55
+minutes in that company; the pilot above measured 0.27 to 0.23 s a page for the
+light path run alone). Figure extraction took 1,367 s for the 6,414-page
+reference alone; the rest of `update_corpus.py` about 1 h 20 min, and 8 min for
+the rerun after the Docling fallback. Scoring takes under a minute.
+
+**Strict check.** Before: 0 FAIL, 40 WARN (`no-pages` on 23 documents,
+`furniture` on 9, `empty-chunk` on 4, `entity-rarely-named` on 2,
+`entity-heading-mismatch` on 2). After: 0 FAIL, 5 WARN: `furniture` on a
+2,935-page command reference (3 chunks) and a 2,429-page prose guide (17,
+standalone "Feedback" lines), `entity-heading-mismatch` on two command
+references (3,202 and 6,414 pages, one each), `figure-outside-section` on a
+1,024-page prose guide (2).
+
+**Answers had to be remapped.** Section files are named by position, so 91
+answers pointed at files or phrases that were gone. `remap_answers.py` (old
+sections kept beside the new ones): 74 answers 1:1, 5 split 1:n, 2 unresolved,
+157 unchanged. Ten quote answers on the three Docling-built guides matched no
+section because the old text was Docling's and the new one keeps backticks,
+underscores and curly quotes; their quote strings were rewritten to the new
+text. Every other remapped answer was then checked: the old section's first
+heading must be a heading of the new section (76 of 81 were), and for the 17
+figure questions the figure's page and position must land in the mapped section
+(`figures.json`). That found two wrong remaps that a score without the check
+had counted as search losses: q31 (the old section was split; the transcript
+the question asks for is in the section before the one the tool picked, so both
+are answers now) and f19 (the screenshot attaches, by context, to a section the
+tool found nothing near). Without those two corrections the rebuild scored
+72/87/89 and MRR 0.799; the table below has them. The remapped question file is
+not in this repo.
+
+**Result** (146 questions; counts are questions):
+
+| | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|
+| live index (built 2026-11-10) | 108 (74%) | 131 (90%) | 136 (93%) | 137 | 0.820 |
+| rebuild, remapped answers | 107 (73%) | 129 (88%) | 132 (90%) | 140 | 0.813 |
+| arm X: the live conversions, indexed by `build_search_db.py` at `9206dd9` | 108 (74%) | 131 (90%) | 136 (93%) | 137 | 0.820 |
+
+Per kind, hit@1 / hit@5 / MRR, live index then rebuild: concept 73% / 96% /
+0.819, then 71% / 93% / 0.806; figure 61% / 91% / 0.748, then 61% / 83% / 0.722;
+identifier 85% / 100% / 0.920, then 85% / 98% / 0.910; paraphrase 55% / 73% /
+0.615, then 55% / 73% / 0.643; version 100% / 100% / 1.000 both. Arm X had no
+rank change at all against the live index (0 of 146): today's index and server
+code alone change nothing.
+
+**Questions that moved** (rank before to after, "-" is outside the top 10; 29
+of 146). Lost at hit@5: q05 3 to 6, q14 1 to -, f05 5 to 7, f12 2 to 6, q103 5
+to 7, q113 3 to 6. Gained: q25 - to 3, q72 - to 1. The others stayed in the top
+10: q09 1 to 3, q32 2 to 4, q53 2 to 5, q60 4 to 2, q75 4 to 1, q80 1 to 2, f01
+2 to 3, f09 - to 9, f15 1 to 2, f19 2 to 1, f20 1 to 4, f22 - to 10, f23 2 to 1,
+q109 1 to 2, q11 2 to 1, q15 2 to 1, q74 2 to 1, q97 1 to 2, q03 1 to 2, q26 4
+to 2, q78 9 to 7.
+
+**Which are noise.** q05, q103 and one half of f12 have their answers in a
+227-page prose guide whose text did not change (81 chunks to 82, the sections
+nearly identical), so they moved with the collection's statistics, not with the
+conversion. q113 (a 976-page prose guide, 765 chunks to 290), f05 (730 pages,
+549 to 218), q14 (498 pages, 518 to 128) and the other half of f12 (211 pages,
+64 to 47) are in documents that were cut differently: those are the real
+losses.
+
+**Cause.** The live conversions were cut finer than this code cuts the same
+PDFs. Over the 34 documents 26,491 chunks became 20,368 (figures, 5,017, and
+their links are unchanged). The prose guides of one of the two collections and
+the largest command reference lost most (a 1,024-page guide 1,161 to 393, a
+780-page guide 765 to 269, the 6,414-page reference 4,511 to 2,338), with two
+small guides (158 pages 76 to 34, 90 pages 47 to 18); the other command
+references and most of the larger prose guides of the other collection lost 0 to 20%.
+The three Docling-built guides grew (779 pages 158 to 233, 173 pages 36 to 62,
+1,413 pages 286 to 440) and the questions on them did not lose. This is the
+"Prose chunk size" finding above, compounded over about 13 documents. The chunk
+size was not changed here: that is a code change with its own measurement.
+
+**Per document**, kind and size, chunks before and after, figures, and the
+strict status (`WARN` before is mostly "no chunk carries a page number"):
+
+| kind | pages | chunks before | chunks after | figures | strict before | strict after |
+|---|---:|---:|---:|---:|---|---|
+| command reference | 6,414 | 4,511 | 2,338 | 513 | WARN | WARN |
+| command reference | 3,776 | 8,656 | 8,654 | 0 | ok | ok |
+| command reference | 3,202 | 1,645 | 1,534 | 0 | WARN | WARN |
+| command reference | 2,935 | 1,781 | 1,503 | 0 | WARN | WARN |
+| command reference | 911 | 1,047 | 1,012 | 0 | ok | ok |
+| command reference | 457 | 478 | 476 | 74 | ok | ok |
+| command reference | 189 | 242 | 228 | 0 | ok | ok |
+| prose guide | 2,429 | 446 | 376 | 263 | WARN | WARN |
+| prose guide | 1,648 | 456 | 440 | 517 | WARN | ok |
+| prose guide (Docling before) | 1,413 | 286 | 440 | 543 | ok | ok |
+| prose guide | 1,168 | 402 | 384 | 548 | WARN | ok |
+| prose guide | 1,024 | 1,161 | 393 | 349 | WARN | WARN |
+| prose guide | 976 | 765 | 290 | 151 | WARN | ok |
+| prose guide | 896 | 317 | 263 | 225 | WARN | ok |
+| prose guide | 780 | 765 | 269 | 348 | WARN | ok |
+| prose guide (Docling before) | 779 | 158 | 233 | 213 | ok | ok |
+| prose guide | 730 | 549 | 218 | 69 | WARN | ok |
+| prose guide | 586 | 396 | 160 | 165 | WARN | ok |
+| prose guide | 498 | 518 | 128 | 24 | WARN | ok |
+| prose guide | 478 | 96 | 90 | 120 | WARN | ok |
+| prose guide (Docling fallback) | 455 | 129 | 92 | 113 | WARN | ok |
+| prose guide | 448 | 335 | 135 | 73 | WARN | ok |
+| prose guide | 348 | 362 | 125 | 101 | WARN | ok |
+| prose guide | 326 | 231 | 92 | 159 | WARN | ok |
+| prose guide | 286 | 292 | 103 | 85 | WARN | ok |
+| prose guide | 227 | 81 | 82 | 44 | WARN | ok |
+| prose guide | 216 | 75 | 72 | 41 | WARN | ok |
+| prose guide | 211 | 64 | 47 | 87 | WARN | ok |
+| prose guide | 200 | 79 | 68 | 47 | WARN | ok |
+| prose guide (Docling before) | 173 | 36 | 62 | 23 | ok | ok |
+| prose guide | 158 | 76 | 34 | 51 | WARN | ok |
+| prose guide | 90 | 47 | 18 | 37 | WARN | ok |
+| prose guide | 21 | 5 | 5 | 34 | WARN | ok |
+| prose guide | 10 | 4 | 4 | 0 | ok | ok |
+| **34 documents** | 34,458 | 26,491 | 20,368 | 5,017 | | |
+
+**Decision (the planner, 2026-12-01).** The rebuild missed the bar set before the
+run (hit@5 at most 1 question lower, MRR at most 0.01 lower; it was 4 lower). It
+was not swapped in. The live corpus keeps its conversions; its index was rebuilt
+with `build_search_db.py` at `9206dd9` (same score, current server, `STATUS.md`
+written), and its obsolete `scripts/`, `mcp-server/` and `.rebuild-backup/`
+folders were removed after a full backup. The ten older editions listed in
+`superseded.json` were not converted either: the BM25 effect of more editions is
+the user's decision under "Known issues" in `HANDOVER.md`, so
+the older-edition question set (20 questions) could not be scored on either
+side. It becomes scorable if the user adds them. What would change the
+verdict: a prose chunker that cuts as fine as the old one, measured the same
+way.
+
 ## Caveats
 
 - Small: 76 questions, 57 text and 19 figure, so one question moves a text
