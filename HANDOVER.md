@@ -6,31 +6,49 @@ it, what bit earlier sessions, and what is still open.
 
 ## Where things stand
 
-Updated 2026-11-30.
+Updated 2026-12-01.
 
-- **Scope (the user, 2026-11-28): the job is this repo.** Corpora built with
-  it (the user's OneDrive production copy, the `H:\Playground` work copies) are
-  not this repo's work; do not plan reconversions or production updates here.
-  A corpus is only a place to measure the code on.
-- `main` has every merged pull request up to #23 (`docling-decision`:
-  `outline()` shared in `_common.py` so `convert_docling.py` collapses U+2028
-  too, test 11g; the Docling against prose-path measurement; SKILL.md's prose
-  routing decided for `convert_manual.py`). `older-editions` merged as #22 on
-  2026-11-12.
+- **Scope (the user, 2026-12-01): the job is this repo, and the user's one
+  production corpus (the OneDrive copy) is the only corpus.** The work copies
+  that used to sit beside it were deleted on 2026-12-01. The corpus is a
+  personal project and may be rebuilt from its PDFs when that is worth doing
+  (the user said "it's fine to rebuild the corpus completely"); this repo's
+  code is still the job, and a corpus is a place to measure it on. Changing the
+  production corpus still needs the user's go-ahead.
+- `main` has every merged pull request up to #28. #22 (`older-editions`)
+  merged on 2026-11-12; #23 (`docling-decision`: `outline()` shared in
+  `_common.py` so `convert_docling.py` collapses U+2028 too, test 11g; the
+  Docling against prose-path measurement; SKILL.md's prose routing decided for
+  `convert_manual.py`) on 2026-11-30.
 - #24 (`prose-default`) was opened with `docling-decision` as its base and
-  merged there, not into `main`. #25 carries the same two commits to `main`:
+  merged there, not into `main`; #25 carried the same two commits to `main`:
   the code follows the prose decision. `update_corpus.py` converts prose with
   `convert_manual.py` whether or not Docling is installed (`convert_docling.py`
   only where `--titles`, `--prose-converter` or the manual's other editions
   name it, and a hold where Docling is missing); `pick_extractor.py` names
   `convert_manual.py --shape prose` and then `enrich_chunks.py`, with
   `convert_docling.py` as the fallback; test 53n.
-- #26 (`corpus-status`, against `main`, stacked on #25):
-  `scripts/corpus_status.py` and `STATUS.md` (design and decisions below), the
-  `code_commit` key in the index's `meta` table, and `editions.layout_problem`,
-  the corpus-root refusal `update_corpus.py` and `corpus_status.py` share.
-  Tests 62–62l; 160 tests. The full suite last ran before `6e9012d`, with
-  159 tests, 1 skipped; `test_status` and `test_update` were re-run after it.
+- #26 (`corpus-status`): `scripts/corpus_status.py` and `STATUS.md` (design and
+  decisions below), the `code_commit` key in the index's `meta` table, and
+  `editions.layout_problem`, the corpus-root refusal `update_corpus.py` and
+  `corpus_status.py` share. Tests 62–62l.
+- #27 (`known-issues-small`): STATUS.md says an index is stale by
+  `update_corpus.py`'s own comparison and describes the index that was served or
+  built; the HTTP server closes the index connection each request thread
+  opens; a test for `ocr_figures.py` without Tesseract's language data;
+  `eval_answers.py` keeps the user's Claude Code configuration out of a run by
+  default and has `--jobs`; an HTTP call-log line carries the client name its
+  token gave.
+- #28 (`older-edition-fixes`): a heading the text layer garbled still starts
+  its entry in a command reference, and older editions' page furniture (page
+  labels, running headers) is stripped like the current edition's.
+- **Full rebuild, 2026-12-01: tried, not swapped in.** The corpus was
+  reconverted from its 34 PDFs with this code and compared with the live
+  index. It lost 4 questions at hit@5 (136 to 132 of 146; MRR 0.820 to 0.813),
+  so the live corpus keeps its existing conversions, with an index built by
+  today's `build_search_db.py` (74/90/93, MRR 0.820, unchanged). See
+  `references/retrieval-measurement.md`, "Full rebuild (2026-12-01)", and the
+  last item under "Known issues".
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
@@ -296,3 +314,13 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   manuals (2022.4 and the current ones) and is kept in their chunks: the
   furniture pass drops a repeated line only when it is the title, "Feedback", a
   page label or a running header.
+- **The current prose chunker cuts Tessent prose manuals and `tshell-ref`
+  coarser than the chunker that made the live conversions** (that one predates
+  the repo's history): the same PDFs give 2 to 4 times fewer chunks
+  (`tshell-user` 1,161 to 393, `atpg-gd` 765 to 269, `etassemblereference` 518
+  to 128; `tshell-ref` 4,511 to 2,338; 26,491 chunks to 20,368 over the 34
+  documents). A full reconversion with current code therefore loses 4
+  questions at hit@5 (2026-12-01; `references/retrieval-measurement.md`,
+  "Full rebuild (2026-12-01)"). A finer cut, measured, is needed before the
+  live corpus is reconverted; until then it keeps its old conversions with an
+  index built by current code.

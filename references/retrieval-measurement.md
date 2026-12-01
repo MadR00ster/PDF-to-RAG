@@ -1257,6 +1257,170 @@ scripts that drove it) are on the user's machine under
 `H:\Playground\bakeoff-docling\`, outside the repo, and are not committed;
 its `REPORT.md` has every table above and more.
 
+## Full rebuild (2026-12-01)
+
+The user's production corpus (34 documents in two collections) was reconverted
+from its PDFs with the code at `9206dd9` (`main` after #28), scored against the
+live index, and **not swapped in**. Recorded so that nobody repeats it for
+nothing.
+
+**What was run.** Staged beside the corpus, never in it: every document with
+the decisions its old manifest recorded (title, `doc_id`, version and "and
+later", shape, command level) in one `--titles` file, and with its old slug.
+`convert_manual.py` for every document (prose with `--shape prose`, the seven
+command references with `--shape reference --command-level N`), then
+`update_corpus.py` for `enrich_chunks.py`, `extract_figures.py`,
+`ocr_figures.py` (Tesseract's English data was installed, so OCR ran),
+`build_index.py`, `check_corpus.py --strict`, and the index candidate with its
+smoke test. Scored with `eval_search.py` on the 146-question set before and
+after, and compared with `--compare`.
+
+**Decisions taken from the old manifests, and where the code differs.** The old
+manifests carry no `shape`, `command_level` or `converter` (only
+`extractor: docling` on three documents), so those were inferred. Shape: the
+seven documents the old index holds entities for are references (`primelib-cmds`,
+`pt-cmds`, `pt-errors`, `pt-vars-attrs`, `syn2`, `tmax-rules`, `tshell-ref`); the
+rest are prose. Command level: `pick_extractor.py`'s (3, 3, 3, 3, 1, 2, 3 in that
+order); the entity counts of the new documents match the old index (202, 1289,
+8278, 940, 1334, 452; `tshell-ref` 1322 against 1319). Differences from what the
+code does on its own: `tshell-siliconinsight` is "mixed" to `pick_extractor.py`
+(a hold) and was kept prose, as it was; `primelib-ug`, `psug` and `ptug`, made
+with Docling before, were converted with `convert_manual.py`, the default. One
+document, `silicon-da-loc-data-intg`, failed `--strict` under `convert_manual.py`
+(`ancestor-contradicts-pages`, one chunk) and was redone with
+`convert_docling.py`, the documented fallback (12 minutes for 455 pages); it
+passes. `update_corpus.py --titles` cannot set a slug (it comes from the PDF's
+filename, so 12 of the 34 documents would have been named differently), so the
+converter commands it prints were run by hand with `--slug`, and
+`update_corpus.py` ran the rest.
+
+**Timings.** The converters ran in six parallel streams on a 32-core machine,
+up to 11 processes at once, each using every core: about 2.5 hours wall for the
+34 `convert_manual.py` runs (a document of about 1,000 pages took 40 to 55
+minutes in that company; the pilot above measured 0.27 to 0.23 s a page for the
+light path run alone). Figure extraction took 1,367 s for `tshell-ref` alone;
+the rest of `update_corpus.py` about 1 h 20 min, and 8 min for the rerun after
+the Docling fallback. Scoring takes under a minute.
+
+**Strict check.** Before: 0 FAIL, 40 WARN (`no-pages` on 23 documents,
+`furniture` on 9, `empty-chunk` on 4, `entity-rarely-named` on 2,
+`entity-heading-mismatch` on 2). After: 0 FAIL, 5 WARN: `furniture` on `pt-cmds`
+(3 chunks) and `vcs` (17, standalone "Feedback" lines),
+`entity-heading-mismatch` on `syn2` and `tshell-ref` (one each),
+`figure-outside-section` on `tshell-user` (2).
+
+**Answers had to be remapped.** Section files are named by position, so 91
+answers pointed at files or phrases that were gone. `remap_answers.py` (old
+sections kept beside the new ones): 74 answers 1:1, 5 split 1:n, 2 unresolved,
+157 unchanged. Ten quote answers on `psug`, `ptug` and `primelib-ug` matched no
+section because the old text was Docling's and the new one keeps backticks,
+underscores and curly quotes; their quote strings were rewritten to the new
+text. Every other remapped answer was then checked: the old section's first
+heading must be a heading of the new section (76 of 81 were), and for the 17
+figure questions the figure's page and position must land in the mapped section
+(`figures.json`). That found two wrong remaps that a score without the check
+had counted as search losses: q31 (the old section was split; the
+`run_fault_sim` transcript is in the section before the one the tool picked, so
+both are answers now) and f19 (the screenshot attaches, by context, to a
+section the tool found nothing near). Without those two corrections the rebuild
+scored 72/87/89 and MRR 0.799; the table below has them. The remapped question
+file is not in this repo.
+
+**Result** (146 questions; counts are questions):
+
+| | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|
+| live index (built 2026-11-10) | 108 (74%) | 131 (90%) | 136 (93%) | 137 | 0.820 |
+| rebuild, remapped answers | 107 (73%) | 129 (88%) | 132 (90%) | 140 | 0.813 |
+| arm X: the live conversions, indexed by `build_search_db.py` at `9206dd9` | 108 (74%) | 131 (90%) | 136 (93%) | 137 | 0.820 |
+
+Per kind, hit@1 / hit@5 / MRR, live index then rebuild: concept 73% / 96% /
+0.819, then 71% / 93% / 0.806; figure 61% / 91% / 0.748, then 61% / 83% / 0.722;
+identifier 85% / 100% / 0.920, then 85% / 98% / 0.910; paraphrase 55% / 73% /
+0.615, then 55% / 73% / 0.643; version 100% / 100% / 1.000 both. Arm X had no
+rank change at all against the live index (0 of 146): today's index and server
+code alone change nothing.
+
+**Questions that moved** (rank before to after, "-" is outside the top 10; 29
+of 146). Lost at hit@5: q05 3 to 6, q14 1 to -, f05 5 to 7, f12 2 to 6, q103 5
+to 7, q113 3 to 6. Gained: q25 - to 3, q72 - to 1. The others stayed in the top
+10: q09 1 to 3, q32 2 to 4, q53 2 to 5, q60 4 to 2, q75 4 to 1, q80 1 to 2, f01
+2 to 3, f09 - to 9, f15 1 to 2, f19 2 to 1, f20 1 to 4, f22 - to 10, f23 2 to 1,
+q109 1 to 2, q11 2 to 1, q15 2 to 1, q74 2 to 1, q97 1 to 2, q03 1 to 2, q26 4
+to 2, q78 9 to 7.
+
+**Which are noise.** q05, q103 and the `bsdxg` half of f12 are in a manual
+whose text did not change (81 chunks to 82, the sections nearly identical), so
+they moved with the collection's statistics, not with the conversion. q113
+(`tshell-mbist-user`, 765 chunks to 290), f05 (`tessentmbist-useref`, 549 to
+218), q14 (`etassemblereference`, 518 to 128) and the `bsdrm` half of f12 (64 to
+47) are in manuals that were cut differently: those are the real losses.
+
+**Cause.** The live conversions were cut finer than this code cuts the same
+PDFs. Over the 34 documents 26,491 chunks became 20,368 (figures, 5,017, and
+their links are unchanged). The Tessent prose manuals and `tshell-ref` lost
+most (`tshell-user` 1,161 to 393, `atpg-gd` 765 to 269, `tshell-ref` 4,511 to
+2,338), with two small Synopsys manuals (`smsug` 76 to 34, `tmsmsvmug` 47 to
+18); the references and the larger Synopsys prose manuals lost 0 to 20%. The
+three Docling documents grew (`primelib-ug` 158 to 233, `psug` 36 to 62, `ptug`
+286 to 440) and the questions on them did not lose. This is the "Prose chunk
+size" finding above, compounded over about 13 manuals. The chunk size was not
+changed here: that is a code change with its own measurement.
+
+**Per document**, chunks and figures before and after, and the strict status
+(`WARN` before is mostly "no chunk carries a page number"):
+
+| document | chunks before | chunks after | figures before | figures after | strict before | strict after |
+|---|---|---|---|---|---|---|
+| 9-tessent-deterministic-on-chip-compare-diagnosis-tessent-streaming-scan-network | 5 | 5 | 34 | 34 | WARN | ok |
+| atpg-gd-2025-2 | 765 | 269 | 348 | 348 | WARN | ok |
+| bsdrm-q-2019-12 | 64 | 47 | 87 | 87 | WARN | ok |
+| bsdxg-q-2019-12 | 81 | 82 | 44 | 44 | WARN | ok |
+| dcug-v-2023-12 | 317 | 263 | 225 | 225 | WARN | ok |
+| dftug-v-2023-12-sp1 | 402 | 384 | 548 | 548 | WARN | ok |
+| edt-gd-2025-2 | 362 | 125 | 101 | 101 | WARN | ok |
+| etassemblereference-2021-2 | 518 | 128 | 24 | 24 | WARN | ok |
+| primelib-cmds-y-2026-03-sp2 | 242 | 228 | 0 | 0 | ok | ok |
+| primelib-ug-y-2026-03-sp2 | 158 | 233 | 213 | 213 | ok | ok |
+| psug-y-2026-03-sp2 | 36 | 62 | 23 | 23 | ok | ok |
+| pt-cmds-y-2026-03-sp2 | 1781 | 1503 | 0 | 0 | WARN | WARN |
+| pt-errors-y-2026-03-sp2 | 8656 | 8654 | 0 | 0 | ok | ok |
+| pt-invoke-y-2026-03-sp2 | 4 | 4 | 0 | 0 | ok | ok |
+| pt-vars-attrs-y-2026-03-sp2 | 1047 | 1012 | 0 | 0 | ok | ok |
+| ptug-y-2026-03 | 286 | 440 | 543 | 543 | ok | ok |
+| silicon-da-loc-data-intg | 129 | 92 | 113 | 113 | WARN | ok |
+| smsug-y-2026-03-sp2 | 76 | 34 | 51 | 51 | WARN | ok |
+| syn2 | 1645 | 1534 | 0 | 0 | WARN | WARN |
+| tessent-diagnosis-user-2025-2 | 396 | 160 | 165 | 165 | WARN | ok |
+| tessentmbist-useref-2025-2 | 549 | 218 | 69 | 69 | WARN | ok |
+| tmax-rules-v-2023-12 | 478 | 476 | 74 | 74 | ok | ok |
+| tmax-ug-v-2023-12 | 456 | 440 | 517 | 517 | WARN | ok |
+| tmsmsvmug-y-2026-03-sp2 | 47 | 18 | 37 | 37 | WARN | ok |
+| tshell-ijtag-user-2022-4 | 75 | 72 | 41 | 41 | WARN | ok |
+| tshell-ijtag-user-2025-2 | 79 | 68 | 47 | 47 | WARN | ok |
+| tshell-ijtag-user-2026-2 | 292 | 103 | 85 | 85 | WARN | ok |
+| tshell-mbist-user-2026-2 | 765 | 290 | 151 | 151 | WARN | ok |
+| tshell-ref-2026-2 | 4511 | 2338 | 513 | 513 | WARN | WARN |
+| tshell-siliconinsight-2025-2 | 335 | 135 | 73 | 73 | WARN | ok |
+| tshell-user-2025-2 | 1161 | 393 | 349 | 349 | WARN | WARN |
+| tsi-usage-ref-2025-2 | 231 | 92 | 159 | 159 | WARN | ok |
+| vcs | 446 | 376 | 263 | 263 | WARN | WARN |
+| ye-data-intg | 96 | 90 | 120 | 120 | WARN | ok |
+| **total** | 26491 | 20368 | 5017 | 5017 | | |
+
+**Decision (the planner, 2026-12-01).** The rebuild missed the bar set before the
+run (hit@5 at most 1 question lower, MRR at most 0.01 lower; it was 4 lower). It
+was not swapped in. The live corpus keeps its conversions; its index was rebuilt
+with `build_search_db.py` at `9206dd9` (same score, current server, `STATUS.md`
+written), and its obsolete `scripts/`, `mcp-server/` and `.rebuild-backup/`
+folders were removed after a full backup. The ten older editions in
+`superseded.json` were not converted either: the BM25 effect of more editions is
+the user's decision under "Known issues" in `HANDOVER.md`, so
+`questions-versions-p2` (20 questions on those editions) could not be scored on
+either side. It becomes scorable if the user adds them. What would change the
+verdict: a prose chunker that cuts as fine as the old one, measured the same
+way.
+
 ## Caveats
 
 - Small: 76 questions, 57 text and 19 figure, so one question moves a text
