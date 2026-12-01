@@ -185,6 +185,9 @@ def log(msg: str) -> None:
 CALL_LOG_ENV = "PDF_TO_RAG_LOG"
 CALL_LOG_ARG_CHARS = 2_000
 CALL_LOG: Path | None = None
+# One line at a time: over HTTP every request is a thread, and appends from several
+# threads, each opening the file itself, can lose or tear lines on Windows.
+CALL_LOG_LOCK = threading.Lock()
 # What the call in flight has done, kept for the thread it is on. Over HTTP each
 # request is a thread of its own, so one call must not see another's sections,
 # clear them, or be given the name of a client that never made it (a request
@@ -270,9 +273,11 @@ def record_call(name: str, args, content: list[dict], is_error: bool, started: f
             client = getattr(CALL_STATE, "client", None)
         if client:
             entry["client"] = client
-        CALL_LOG.parent.mkdir(parents=True, exist_ok=True)
-        with open(CALL_LOG, "a", encoding="utf-8", errors="replace", newline="\n") as f:
-            f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+        line = json.dumps(entry, ensure_ascii=False, default=str) + "\n"
+        with CALL_LOG_LOCK:
+            CALL_LOG.parent.mkdir(parents=True, exist_ok=True)
+            with open(CALL_LOG, "a", encoding="utf-8", errors="replace", newline="\n") as f:
+                f.write(line)
     except Exception as exc:
         log(f"call log dropped, and no more will be written: {exc}")
         CALL_LOG = None

@@ -199,7 +199,7 @@ settled by the planner under the user's standing instruction.
 - **Test numbers.** Each test's number is unique across files; pick the next
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
-  `test_editions.py`); 54–54b the server's call log; 55–55c `triage_log.py`;
+  `test_editions.py`); 54–54c the server's call log; 55–55c `triage_log.py`;
   56–56e `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);

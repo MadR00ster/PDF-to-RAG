@@ -971,5 +971,45 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(err.count("call log dropped"), 1, "the failure was not said once:\n" + err)
 
 
+    def test_54c_threads_logging_at_once_write_whole_lines(self):
+        """Over HTTP each request is its own thread, and each logs its call.
+        Appends that are not serialised can tear a line on Windows (a JSON
+        decode error in test 59l's race of 20 calls), so a line written by one
+        thread must never be cut by another's, and none may be lost."""
+        import threading
+
+        server = load_script("mcp_server")
+        log = self.tmp / "threads" / "calls.jsonl"
+        args = {"query": "x" * 1500}              # a long line: the likeliest to be torn
+        content = [{"type": "text", "text": "y" * 200}]
+        threads_n, calls_n = 50, 20
+        old = server.CALL_LOG
+        server.CALL_LOG = log
+        errors = []
+
+        def worker(n: int) -> None:
+            try:
+                for i in range(calls_n):
+                    server.record_call("search_docs", {**args, "n": f"{n}/{i}"}, content, False, 0.0)
+            except Exception as exc:              # record_call must never raise
+                errors.append(exc)
+
+        try:
+            threads = [threading.Thread(target=worker, args=(n,)) for n in range(threads_n)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(120)
+            still_logging = server.CALL_LOG
+        finally:
+            server.CALL_LOG = old
+        self.assertEqual(errors, [])
+        self.assertIsNotNone(still_logging, "the log was dropped after a failed write")
+        lines = log.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), threads_n * calls_n)
+        seen = {json.loads(line)["args"]["n"] for line in lines}      # every line parses
+        self.assertEqual(len(seen), threads_n * calls_n)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
