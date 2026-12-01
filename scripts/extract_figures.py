@@ -44,9 +44,9 @@ sits uncaptioned in the same place on many pages (logos). The model costs
 skipped without running it.
 
 Usage:
-  python scripts/extract_figures.py "Tessent Manual" --dry-run
-  python scripts/extract_figures.py "Tessent Manual" --only atpg-gd-2025-2
-  python scripts/extract_figures.py "Synopsys Manual" --jobs 4
+  python scripts/extract_figures.py "Collection A" --dry-run
+  python scripts/extract_figures.py "Collection A" --only guide-2025-2
+  python scripts/extract_figures.py "Collection B" --jobs 4
 """
 from __future__ import annotations
 
@@ -195,7 +195,7 @@ def may_have_figure(page) -> bool:
     """Cheap test before the model runs. A figure is a sizeable image or some
     drawing in the body of the page. A text page has only running-header rules
     and logos in its margins -- and sometimes a panel behind the whole text
-    area, which Synopsys paints on every page."""
+    area, which one vendor paints on every page."""
     band = page.rect.height * MARGIN_BAND
     body = pymupdf.Rect(page.rect.x0, page.rect.y0 + band, page.rect.x1, page.rect.y1 - band)
     half_page = abs(page.rect) / 2

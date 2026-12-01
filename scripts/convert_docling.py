@@ -208,9 +208,9 @@ def common_lineage(a, b):
     and its sub-headings as it walks a page, so consecutive chunks of one
     section arrive with chains of different depth:
 
-        ... > Entering PrimeLib Commands > Specifying Cells
-        ... > Entering PrimeLib Commands
-        ... > Entering PrimeLib Commands > Command Help
+        ... > Entering Widget Commands > Specifying Cells
+        ... > Entering Widget Commands
+        ... > Entering Widget Commands > Command Help
 
     Measured on a 6-level, densely bookmarked manual: only 4% of consecutive
     pairs had identical chains, while 67% were same-lineage and 10% siblings --

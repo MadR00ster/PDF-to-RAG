@@ -130,7 +130,7 @@ DECISION_TYPES = {"title": str, "shape": str, "command_level": int, "converter":
 
 def title_words(text: str | None) -> str:
     """A title as its words: lowercase letters and digits only, with a typed
-    (R) or (TM) dropped, so "Compiler®" on a cover and "Compiler(R)" in the
+    (R) or (TM) dropped, so "Studio®" on a cover and "Studio(R)" in the
     metadata read the same, and so do "User's" and "User’s"."""
     text = re.sub(r"\((?:R|TM|C)\)", " ", text or "", flags=re.I)
     return " ".join(re.findall(r"[0-9a-z]+", text.casefold()))
@@ -180,8 +180,8 @@ def core(words: str) -> str:
 def running_share(doc, words: str) -> float:
     """The share of a sample of the pages after the first with a line that is
     `words`, give or take a version or page number beside it. A whole line,
-    not a part of one: a product name set largest on a cover ("PrimeTime")
-    is in every footer that names the manual ("PrimeTime User Guide"), and
+    not a part of one: a product name set largest on a cover ("Widget")
+    is in every footer that names the manual ("Widget User Guide"), and
     is still not the title."""
     later = list(range(1, doc.page_count))
     target = core(words)

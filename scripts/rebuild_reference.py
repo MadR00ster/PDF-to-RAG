@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Page-accurate conversion for command-dictionary manuals (syn2, tshell-ref).
+Page-accurate conversion for command-dictionary manuals.
 
 Why this exists, separately from a prose conversion: in a command reference
 the chunker splits one command's entry into several chunks (Description,
@@ -12,14 +12,14 @@ way.
 
 Recovering the owner from chunk text alone does not work: only 82.5% of
 commands are ever anchored, and every miss silently inherits the *previous*
-command (verified: a `tessent -shell` chunk labelled `tessent -diagserver`).
+command (verified: a `widget -shell` chunk labelled `widget -diagserver`).
 
 So the conversion goes through pages instead, which is exact:
 
   1. Extract with page_chunks=True, so every page's text is known separately.
   2. Concatenate into full.md, recording each page's character span.
   3. Split full.md into one region per command, from the PDF's own TOC, which
-     lists every command with its page (1,319 in tshell-ref, 1,334 in syn2 --
+     lists every command with its page (1,319 in one reference, 1,334 in another --
      complete and authoritative). A chunk belongs to the last command whose
      page <= the chunk's first page, unless a shallower TOC entry (a chapter,
      an appendix, the licence) starts in between -- then it belongs to none.
@@ -32,8 +32,8 @@ always had. Output matches convert_manual.py's layout, plus per-section
 `page_start`, `page_end`, `command`, and `breadcrumb`.
 
 Usage:
-  python scripts/rebuild_reference.py "Synopsys Manual/syn2.pdf" \
-      --title "Synthesis Tool Commands" --slug syn2 --replace
+  python scripts/rebuild_reference.py "Collection A/widget-ref.pdf" \
+      --title "Widget Tool Commands" --slug widget-ref --replace
 """
 from __future__ import annotations
 

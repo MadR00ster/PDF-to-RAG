@@ -23,8 +23,8 @@ Needs Tesseract's language data (PyMuPDF bundles the engine): set
 TESSDATA_PREFIX, pass --tessdata, or install Tesseract where it usually goes.
 
 Usage:
-  python scripts/ocr_figures.py "Tessent Manual"
-  python scripts/ocr_figures.py "Tessent Manual" --only atpg-gd-2025-2 --jobs 4
+  python scripts/ocr_figures.py "Collection A"
+  python scripts/ocr_figures.py "Collection A" --only guide-2025-2 --jobs 4
 """
 from __future__ import annotations
 

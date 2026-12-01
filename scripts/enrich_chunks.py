@@ -18,9 +18,9 @@ a page-aware converter wrote (rebuild_reference.py, convert_docling.py) are
 never touched; the manifest fields they write say which those are.
 
 Usage:
-  python scripts/enrich_chunks.py "Synopsys Manual" --dry-run
-  python scripts/enrich_chunks.py "Synopsys Manual"
-  python scripts/enrich_chunks.py "Tessent Manual" --skip tshell-ref-2026-2
+  python scripts/enrich_chunks.py "Collection A" --dry-run
+  python scripts/enrich_chunks.py "Collection A"
+  python scripts/enrich_chunks.py "Collection B" --skip widget-ref-2026-2
 
 Options:
   --dry-run     report what would change; write nothing
@@ -51,8 +51,8 @@ FENCE_RE = re.compile(r"^\s*```")
 # pymupdf4llm renders a PDF heading as a markdown heading or as a line that
 # is bold and nothing else.
 HEADING_LINE_RE = re.compile(r"^\s*(#{1,6}\s+\S.*|\*\*[^*].*\*\*)\s*$")
-# A bookmark says "Chapter 2  Scan and ATPG Basics" where the page heading
-# says "Scan and ATPG Basics".
+# A bookmark says "Chapter 2  Widget and Gadget Basics" where the page heading
+# says "Widget and Gadget Basics".
 TOC_PREFIX_RE = re.compile(r"^(chapter|appendix|part)\s+[\w.]{1,4}\s*[:.\-–]?\s+", re.I)
 BARE_NUM_RE = re.compile(r"^\s*\d{1,4}\s*$")
 CHAPTER_HDR_RE = re.compile(r"^\s*(Chapter|Appendix|Section)\s+\w{1,4}\s*:", re.I)
@@ -62,9 +62,9 @@ CHAPTER_HDR_RE = re.compile(r"^\s*(Chapter|Appendix|Section)\s+\w{1,4}\s*:", re.
 ADJACENCY = 3
 
 # A line is the running title when it starts with the title (a footer that
-# adds the release: "Design Compiler User Guide V-2024.06") or is most of it
-# (one the layout cut short). A line that only begins the title -- "Design
-# Compiler" alone, the product name prose uses -- is content. This is the
+# adds the release: "Widget Studio User Guide V-2024.06") or is most of it
+# (one the layout cut short). A line that only begins the title -- "Widget
+# Studio" alone, the product name prose uses -- is content. This is the
 # share of the title such a line has to cover.
 TITLE_SHARE = 0.6
 
@@ -86,7 +86,7 @@ PAGE_LABEL_MIN_TEXTS = 10
 PAGE_LABEL_MIN_DISTINCT = 30
 
 # A running header made of a bookmark's title and the entry the page is in
-# ("Command Dictionary (Sa-Set_l) set_edt_options"): the same words on a page
+# ("Command Reference (Sa-Set_l) set_widget_options"): the same words on a page
 # in four, and a different last word on nearly every command. It must be on
 # this many texts, with this many different last words, to be furniture.
 RUNNING_HEADER_MIN_TEXTS = 10
@@ -121,8 +121,8 @@ def looks_structural(line: str) -> bool:
 def eligible_furniture_candidate(raw: str, core: str) -> bool:
     """Gate on shape before frequency is even considered.
 
-    Frequency alone is not enough: a DFT flow guide repeats real command
-    names like `insert_dft` on their own line dozens of times, and an
+    Frequency alone is not enough: a flow guide repeats real command
+    names like `insert_widgets` on their own line dozens of times, and an
     earlier version of this script happily classified those as furniture and
     would have deleted them. Running headers/footers are always multi-word
     prose; command names and identifiers are single tokens. That one
@@ -192,10 +192,10 @@ def detect_furniture(section_texts: list[str], title: str, toc_titles: tuple[str
         if norm == "feedback" or (is_title_line and n >= 3):
             furniture.add(line)
 
-    # A running footer carrying the page label ("5-138 Software Version
+    # A running footer carrying the page label ("5-138 Edition
     # 2026.2") is a different line on every page, so it never repeats as
     # itself. It repeats as a shape: the same words with a number that changes
-    # nearly every time, on a large share of pages. Tessent's was left in
+    # nearly every time, on a large share of pages. One vendor's was left in
     # 3,070 of one reference's 4,511 chunks. Content does not look like that --
     # numbered captions differ in their words, and a numbered line of prose
     # repeated identically is not a label -- so this stays on the precision
@@ -213,14 +213,14 @@ def running_headers(section_texts: list[str], toc_titles) -> set[str]:
     """Lines that are a bookmark's title and one more word, repeated across the
     texts with a different last word on most: the header of a page in a command
     dictionary, which names the chapter and the command the page is in
-    ("Command Dictionary (Ra-Report_i) register_drc"). The title words alone
+    ("Command Reference (Ra-Report_i) register_widget"). The title words alone
     would not do: such a line has an underscore and brackets, so it passes for
     code, and its last word changes, so it never repeats as itself. That the
     first words are a bookmark's own title, on this many texts with this many
     different last words, is what makes it a header and not a line of prose
     that begins like a chapter name. Titles of one word are left out."""
-    # A page prints "Command Dictionary (Ra-Report_i)" where the bookmark says
-    # "Chapter 6 Command Dictionary (Ra-Report_i)": compared without the chapter.
+    # A page prints "Command Reference (Ra-Report_i)" where the bookmark says
+    # "Chapter 6 Command Reference (Ra-Report_i)": compared without the chapter.
     heads = {comparable(n) for t in toc_titles if t for n in (t, normalize_title(t)) if len(n.split()) >= 2}
     if not heads:
         return set()
@@ -250,7 +250,7 @@ def running_headers(section_texts: list[str], toc_titles) -> set[str]:
 
 
 def looks_like_label(core: str) -> bool:
-    """A page label: plain words and numbers ("5-138 Software Version
+    """A page label: plain words and numbers ("5-138 Edition
     2026.2", "Guide, v2022.4 102"). A line that holds an identifier or an
     option -- an underscore, a word starting with - or <, a number glued to
     letters -- is a command's usage line, which repeats on every page of a
@@ -292,7 +292,7 @@ def strip_furniture(text: str, furniture: set[str],
     # Bare page numbers and running "Chapter N:" headers are only furniture
     # when they sit next to a confirmed furniture line -- a lone number
     # elsewhere could be real content. A number is a number in bold, or in a
-    # highlight tag (`**<mark>3654</mark>**`, as older Tessent editions set it).
+    # highlight tag (`**<mark>3654</mark>**`, as older editions of one vendor's manuals set it).
     anchors = [i for i, d in enumerate(drop) if d]
     if anchors:
         anchor_set = set(anchors)

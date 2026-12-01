@@ -17,13 +17,13 @@ questions.jsonl holds one object per line:
 
   {"id": "q001", "kind": "concept",
    "question": "How do I keep scan chains from crossing clock domains?",
-   "answers": [{"slug": "dftug-v-2023-12-sp1", "file": "sections/092-....md"}],
+   "answers": [{"slug": "guide-v-2023-12-sp1", "file": "sections/092-....md"}],
    "note": "optional: why that section answers it"}
 
 `answers` lists every section that answers the question, and a hit on any of
 them counts. An answer may instead name a phrase, which survives a
 reconversion that renames the files:
-  {"doc_id": "dftug", "version": "2023.12", "quote": "a short exact phrase"}
+  {"doc_id": "guide", "version": "2023.12", "quote": "a short exact phrase"}
 It stands for the sections of that edition whose text contains the phrase,
 whitespace aside (the current edition when `version` is left out). A phrase in
 none, or in more than three, is reported like a stale answer. After a
@@ -33,8 +33,8 @@ well, add it there: a test that marks right answers wrong under-reports, and
 the misses are where to look.
 
 A question may also name the edition it is asked of, as search_docs takes it:
-  {"id": "v01", "kind": "version", "question": "...", "document": "dftug",
-   "version": "2023.12", "answers": [{"doc_id": "dftug", "version": "2023.12", "quote": "..."}]}
+  {"id": "v01", "kind": "version", "question": "...", "document": "guide",
+   "version": "2023.12", "answers": [{"doc_id": "guide", "version": "2023.12", "quote": "..."}]}
 The search is then of that edition only, so a question about an older edition
 can be scored; without `document` and `version` it is the plain search.
 

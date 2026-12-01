@@ -66,9 +66,9 @@ with overlapping pages a breadcrumb meant.
 
 Usage:
   python scripts/check_corpus.py "D:/Manuals"                     every collection
-  python scripts/check_corpus.py "D:/Manuals/Tessent Manual"      one collection
-  python scripts/check_corpus.py "D:/Manuals/Tessent Manual/docs/tshell-ref-2026-2"
-  python scripts/check_corpus.py <root> --only syn2 --only vcs
+  python scripts/check_corpus.py "D:/Manuals/Collection A"        one collection
+  python scripts/check_corpus.py "D:/Manuals/Collection A/docs/widget-ref-2026-2"
+  python scripts/check_corpus.py <root> --only widget-ref --only gadget-guide
   python scripts/check_corpus.py <root> --json run.json           keep a run to compare
   python scripts/check_corpus.py <root> --strict                  warnings fail too
   python scripts/check_corpus.py <root> --no-pdf                  skip the content check
@@ -100,7 +100,7 @@ FIELD_VALID = {
 }
 
 # Reading thousands of section files is filesystem-bound, and on a synced
-# folder (OneDrive) network-bound while placeholders hydrate. Same reasoning
+# folder network-bound while placeholders hydrate. Same reasoning
 # as build_search_db.py's READ_THREADS.
 READ_THREADS = 32
 
@@ -110,16 +110,16 @@ OVERSIZED = 40_000
 
 # Below this share of owned chunks naming their owner, attribution is not
 # coming from where the chunk is. The page-accurate rebuild measured 100% on
-# PrimeTime's references; the text-scanning attribution it replaced would not
+# one tool family's references; the text-scanning attribution it replaced would not
 # have been caught by this alone, which is why the page check exists too.
 ENTITY_NAMED_MIN = 0.90
 
-# A running footer carrying a page label ("5-138 Software Version 2026.2")
+# A running footer carrying a page label ("5-138 Edition 2026.2")
 # is a prose line repeated in at least this many chunks, and this share of
 # them, whose number differs nearly every time. A page crosses most chunk
 # boundaries, so a footer the converter missed lands in most chunks:
-# Tessent's was in 3,131 of one reference's 4,511. Numbered content repeats
-# far less -- example captions ("Example 14-27 test.v") in 4% of a guide's
+# one vendor's was in 3,131 of one reference's 4,511. Numbered content repeats
+# far less -- example captions ("Example 14-27 sample.v") in 4% of a guide's
 # chunks -- and headings, table rows and code, which can repeat more, are
 # never taken for footers.
 FOOTER_MIN_CHUNKS = 10
@@ -632,7 +632,7 @@ def check_document(doc_dir: Path, collection_dir: Path, pdf_pages: int) -> dict:
     # Furniture, judged across the document. A title line in one or two chunks
     # is the cover or an introduction naming the manual; a running footer
     # repeats. A repeated line whose number changes nearly every time it
-    # appears is a page label ("5-138 Software Version 2026.2"): content
+    # appears is a page label ("5-138 Edition 2026.2"): content
     # repeats its numbers, pages do not.
     dirty: dict[str, str] = {name: "a standalone 'Feedback' line" for name in feedback}
     if len(set(title_lines)) >= 3:
@@ -846,7 +846,7 @@ def check_editions(collection_dir: Path, manifests: dict, f: Findings) -> dict[s
         lines.setdefault(doc_id, []).append((folder, m.get("version")))
         if m.get("version_and_later") is True:
             later.setdefault(doc_id, set()).add(version_numbers(m.get("version")))
-        # The release is part of some titles ("VCS User Guide, Version
+        # The release is part of some titles ("Widget User Guide, Version
         # T-2022.06") and is exactly what two editions' titles differ by.
         title = str(m.get("title") or "")
         if m.get("version"):
