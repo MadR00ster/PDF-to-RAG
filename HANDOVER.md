@@ -8,13 +8,13 @@ it, what bit earlier sessions, and what is still open.
 
 Updated 2026-12-01.
 
-- **Scope (the user, 2026-12-01): the job is this repo, and the user's one
-  production corpus (the OneDrive copy) is the only corpus.** The work copies
-  that used to sit beside it were deleted on 2026-12-01. The corpus is a
-  personal project and may be rebuilt from its PDFs when that is worth doing
-  (the user said "it's fine to rebuild the corpus completely"); this repo's
-  code is still the job, and a corpus is a place to measure it on. Changing the
-  production corpus still needs the user's go-ahead.
+- **Scope (the user, 2026-12-01): the job is this repo, and the live corpus
+  is the only corpus.** The work copies that used to sit beside it were
+  deleted on 2026-12-01. The corpus is a personal project and may be rebuilt
+  from its PDFs when that is worth doing (the user said "it's fine to rebuild
+  the corpus completely"); this repo's code is still the job, and a corpus is a
+  place to measure it on. Changing the live corpus still needs the user's
+  go-ahead.
 - `main` has every merged pull request up to #28. #22 (`older-editions`)
   merged on 2026-11-12; #23 (`docling-decision`: `outline()` shared in
   `_common.py` so `convert_docling.py` collapses U+2028 too, test 11g; the
@@ -42,7 +42,7 @@ Updated 2026-12-01.
 - #28 (`older-edition-fixes`): a heading the text layer garbled still starts
   its entry in a command reference, and older editions' page furniture (page
   labels, running headers) is stripped like the current edition's.
-- **Full rebuild, 2026-12-01: tried, not swapped in.** The corpus was
+- **Full rebuild, 2026-12-01: tried, not swapped in.** The live corpus was
   reconverted from its 34 PDFs with this code and compared with the live
   index. It lost 4 questions at hit@5 (136 to 132 of 146; MRR 0.820 to 0.813),
   so the live corpus keeps its existing conversions, with an index built by
@@ -314,13 +314,13 @@ Noticed, not fixed. Fix one with a test, and delete its line here.
   manuals (2022.4 and the current ones) and is kept in their chunks: the
   furniture pass drops a repeated line only when it is the title, "Feedback", a
   page label or a running header.
-- **The current prose chunker cuts Tessent prose manuals and `tshell-ref`
-  coarser than the chunker that made the live conversions** (that one predates
-  the repo's history): the same PDFs give 2 to 4 times fewer chunks
-  (`tshell-user` 1,161 to 393, `atpg-gd` 765 to 269, `etassemblereference` 518
-  to 128; `tshell-ref` 4,511 to 2,338; 26,491 chunks to 20,368 over the 34
-  documents). A full reconversion with current code therefore loses 4
-  questions at hit@5 (2026-12-01; `references/retrieval-measurement.md`,
-  "Full rebuild (2026-12-01)"). A finer cut, measured, is needed before the
-  live corpus is reconverted; until then it keeps its old conversions with an
-  index built by current code.
+- **The current prose chunker cuts some prose documents and the largest
+  command reference coarser than the chunker that made the live conversions**
+  (an earlier version of it): the same PDFs give 2 to 4 times fewer chunks (a
+  1,024-page prose guide 1,161 to 393, a 780-page one 765 to 269, a 498-page
+  one 518 to 128; the 6,414-page reference 4,511 to 2,338; 26,491 chunks to
+  20,368 over the 34 documents). A full reconversion with current code
+  therefore loses 4 questions at hit@5 (2026-12-01;
+  `references/retrieval-measurement.md`, "Full rebuild (2026-12-01)"). A finer
+  cut, measured, is needed before the live corpus is reconverted; until then
+  it keeps its old conversions with an index built by current code.
