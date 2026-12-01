@@ -14,8 +14,8 @@ nothing the converter wrote.
 
 **A figure belongs to a section only on evidence**, and which evidence there is
 depends on what the converter left behind. Its own caption appearing as a line
-of the section is exact: 331 of 331 captioned figures in one Tessent guide, 454
-of 454 in a Synopsys one. Failing that:
+of the section is exact: 331 of 331 captioned figures in one vendor's guide, 454
+of 454 in another vendor's. Failing that:
 
 - **Its page, where the chunks carry page numbers** (every converter here) and
   the page belongs to one section. Checked against the
@@ -36,13 +36,13 @@ Traps, each met on a real corpus:
 
 - A sentence citing a figure ("Figure 59 illustrates …") starts like a caption.
   A caption follows its number with punctuation or a capitalised title.
-- Synopsys sets "Figure 1" and its title apart with a tab, so a caption box's
+- One vendor sets "Figure 1" and its title apart with a tab, so a caption box's
   first line is the bare label; join the next line.
 - The layout model's raw box clips vector drawings at their edges. Grow it the
   way pymupdf4llm does before cropping.
 - Note icons (~15 pt) and horizontal rules (~3 pt tall) come back as pictures.
 - The model costs ~0.2 s a page, so skip pages with no sizeable image and no
-  drawing in the body — ignoring the panel Synopsys paints behind every page's
+  drawing in the body — ignoring the panel one vendor paints behind every page's
   text area, which otherwise sends every page through.
 - Its ONNX sessions take a thread per core, so parallel jobs fight: one guide
   took 283 s alone and 1,830 s as one of four jobs. `--jobs` caps each job's

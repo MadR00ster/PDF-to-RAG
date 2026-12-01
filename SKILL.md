@@ -33,7 +33,7 @@ recall for anything destructive.
   source/                          PDFs that have been converted
   current_versions.json            optional {"<doc_id>": "<version>"} pins
   superseded.json                  [{"file": old.pdf, "superseded_by": slug}]
-  vendor.json                      optional {"label": "Siemens Tessent"}
+  vendor.json                      optional {"label": "Acme Widgets"}
   docs/
     index.json                     machine-readable manifest of all documents
     README.md                      human-readable version of the same
@@ -149,7 +149,7 @@ Prose and reference documents scored oppositely, by wide margins:
 
 | shape | converter | why |
 |---|---|---|
-| prose | `convert_manual.py --shape prose`, then `enrich_chunks.py` | on five prose manuals it passed `--strict` on all five and scored 75% hit@1 (production's page-less conversions: 74%); `convert_docling.py` passed two, scored 73%, kept 48 of 5,176 pipe-table rows and 10 of 7,486 inline code spans, and ran at 1.06 s a page against 0.66. It is the fallback for a document the prose path fails the output contract on. Measured 2026-11-28: `references/retrieval-measurement.md`, "Docling against the prose path" |
+| prose | `convert_manual.py --shape prose`, then `enrich_chunks.py` | on five prose manuals it passed `--strict` on all five and scored 75% hit@1 (the live corpus's page-less conversions: 74%); `convert_docling.py` passed two, scored 73%, kept 48 of 5,176 pipe-table rows and 10 of 7,486 inline code spans, and ran at 1.06 s a page against 0.66. It is the fallback for a document the prose path fails the output contract on. Measured 2026-11-28: `references/retrieval-measurement.md`, "Docling against the prose path" |
 | reference / dictionary | `convert_manual.py --shape reference` (or `rebuild_reference.py`) | 99–100% entity attribution; Docling-derived headings managed 16–62% |
 | mixed | inspect first | convert the entry chapters as reference, the rest as prose |
 | no bookmark TOC | either, warily | nothing can verify a breadcrumb; treat every ancestor as unverified |
@@ -272,7 +272,7 @@ equally.
 **Take ancestors from the PDF's bookmark TOC, never from heading levels.**
 Heading levels from font-size heuristics routinely promote a procedure step or
 a stray running footer into a fake chapter. One corpus produced
-`Design Compiler® User Guide › Specify the libraries`, where that is a step in
+`Widget Studio® User Guide › Specify the libraries`, where that is a step in
 a numbered list, not a chapter.
 
 Checking each heading against the TOC is not enough on its own. A walk that
@@ -314,7 +314,7 @@ chunk → page range → TOC (entry → page) → owning entity
 Text-scanning for the entity name looks tempting and does not work. Measured:
 99% of chunks got *an* owner but only 82.5% of entities were ever anchored,
 and every miss silently inherits the previous entity. Verified failure: a
-`tessent -shell` block labeled `tessent -diagserver`. That is the exact
+`widget -shell` block labeled `widget -diagserver`. That is the exact
 wrong-answer class this whole skill is trying to prevent.
 
 **Split the document into one region per entity *before* chunking.** Labeling
@@ -335,7 +335,7 @@ correct), and stripping after concatenation invalidates the page offsets that
 entity attribution depends on.
 
 **Detect furniture by shape, not frequency.** Frequency alone is far too blunt:
-it flagged the real command names `insert_dft` and `create_test_protocol`, plus
+it flagged the real command names `insert_widgets` and `create_widget_protocol`, plus
 ordinary prose that manuals simply reuse — "Note the following:" (127×), "where
 valid values are as follows:" (175×). Deleting those is unrecoverable without
 reconverting. Restrict to the document's own running title and the feedback
@@ -505,7 +505,7 @@ MCP's Streamable HTTP for several users (README.md has the commands).
 The index is a **snapshot**: rebuild after any conversion or enrichment, or
 the server keeps answering from the corpus as it used to be. It is **lexical,
 not embeddings**, because real queries are identifiers and error strings
-(`set_scan_configuration`, `-chain_count`, `K23 DRC`). A partial index or a
+(`set_widget_configuration`, `-widget_count`, `C23 DRC`). A partial index or a
 stale one says so on every answer.
 
 `references/serving.md` has what each tool does (`check_script`, `explain_log`),
@@ -599,7 +599,7 @@ use will miss — paraphrase, synonym and concept queries are exactly where a
 lexical index is weakest. Say so plainly rather than letting "RAG-ready" imply
 more than was built.
 
-Measure that gap before building for it. On a 24-manual EDA corpus, stemmed
+Measure that gap before building for it. On a 24-manual technical corpus, stemmed
 BM25 put the answer in its top five for 100% of questions naming an identifier,
 90% of naturally worded ones and 73% of questions deliberately reworded to avoid
 the manual's terms. Adding a small general-purpose embedding model with rank

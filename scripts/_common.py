@@ -25,7 +25,7 @@ from pathlib import Path
 BREADCRUMB_SEP = " \u203a "
 
 IDENTIFIER_RE = re.compile(r"^[a-z][a-z0-9_]*(\s+-[a-z0-9_]+)*$", re.I)
-# An error/warning message code ("ADES-002", "CMD-082"): a reference entry too.
+# An error/warning message code ("WDG-002", "GDT-082"): a reference entry too.
 MESSAGE_CODE_RE = re.compile(r"^[A-Z][A-Z0-9]{1,9}-\d{2,5}$")
 # A design rule check ("DRC Rule C1", "Rule S29"): one entry per rule, the way
 # a DRC rules manual is laid out. The entry keeps its TOC title as its name;
@@ -44,9 +44,9 @@ MIN_COMMANDS = 20
 def pick_command_level(toc: list) -> int | None:
     """The TOC level whose titles look most like command names.
 
-    Necessary because the level differs per manual -- tshell-ref keeps
-    commands at L3, syn2 at L1 (with SYNTAX/ARGUMENTS/DESCRIPTION at L2).
-    Picking "the most populous level" gets syn2 wrong.
+    Necessary because the level differs per manual -- one reference keeps
+    commands at L3, another at L1 (with SYNTAX/ARGUMENTS/DESCRIPTION at L2).
+    Picking "the most populous level" gets the second wrong.
     """
     best, best_n = None, 0
     by_level: dict[int, list[str]] = {}
@@ -72,7 +72,7 @@ def looks_like_entry(title: str) -> bool:
     if MESSAGE_CODE_RE.match(t) or RULE_TITLE_RE.match(t):
         return True
     if not t or " " in t and not t.split()[0].endswith(("_",)):
-        # Allow "tessent -shell" style two-token entries, reject prose.
+        # Allow "widget -shell" style two-token entries, reject prose.
         parts = t.split()
         if not (len(parts) == 2 and parts[1].startswith("-")):
             return "_" in t and ENTRY_IDENTIFIER_RE.match(t.split()[0] or "") is not None
@@ -89,7 +89,7 @@ def detect_shape(toc, pages: int) -> tuple[str, str, int | None]:
     """Reference/dictionary if some TOC level is mostly identifier-like titles.
 
     Keyed on a level rather than the whole TOC because a dictionary keeps its
-    entries at one depth (tshell-ref at L3, syn2 at L1) under prose chapter
+    entries at one depth (one reference at L3, another at L1) under prose chapter
     headings that would otherwise dilute the signal. Density then separates a
     real dictionary from a prose manual that happens to list some identifiers.
 

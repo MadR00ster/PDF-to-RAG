@@ -625,12 +625,12 @@ class UpdateTest(unittest.TestCase):
         # The same on a corpus with nothing converted yet: a collection only
         # waiting below the root is hidden just as surely.
         fresh = self.tmp / "t53g-fresh"
-        for folder in (fresh, fresh / "Synopsys"):
+        for folder in (fresh, fresh / "Gadgets"):
             (folder / "new_docs").mkdir(parents=True)
             shutil.copy(WS.pdf("prose"), folder / "new_docs" / "guide.pdf")
         r = run("update_corpus.py", str(fresh), "--dry-run")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("every tool would stop seeing Synopsys", r.stderr)
+        self.assertIn("every tool would stop seeing Gadgets", r.stderr)
 
         shutil.rmtree(root / "new_docs")
         (root / "mcp-index.sqlite3").write_bytes(b"")

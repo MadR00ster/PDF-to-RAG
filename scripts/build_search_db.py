@@ -71,9 +71,9 @@ DEFAULT_DB_NAME = "mcp-index.sqlite3"
 SERVER_NAME = "mcp_server.py"
 
 # Reads are dominated by the filesystem, and on a cloud-synced corpus
-# (OneDrive, Dropbox, iCloud) by hydrating placeholder files -- network
+# (a synced-folder service) by hydrating placeholder files -- network
 # latency, not disk or CPU -- so they parallelise well. Measured on a
-# OneDrive corpus: ~1 file/s letting the sync client fetch them on its own
+# cloud-synced corpus: ~1 file/s letting the sync client fetch them on its own
 # schedule, ~22 files/s pulling them concurrently.
 READ_THREADS = 32
 
@@ -116,7 +116,7 @@ CREATE TABLE documents (
 -- Porter stemming, because people ask about "options" and "toggling" where
 -- the manual says "option" and "toggle". On a 57-question test set it lifted
 -- reworded questions from 55% to 73% hit@5 and cost no identifier lookup:
--- `set_scan_configuration` stems the same way in the query and the text.
+-- `set_widget_configuration` stems the same way in the query and the text.
 CREATE VIRTUAL TABLE chunks USING fts5(
     heading,
     entity,
@@ -137,7 +137,7 @@ CREATE VIRTUAL TABLE chunks USING fts5(
 );
 
 -- Exact entity lookup for reference documents. FTS tokenisation splits
--- `set_scan_configuration` into three tokens, which is what we want for prose
+-- `set_widget_configuration` into three tokens, which is what we want for prose
 -- search but useless for "give me this exact entry", so the unsplit name lives
 -- here with a plain index on it.
 CREATE TABLE entities (
@@ -185,7 +185,7 @@ CREATE TABLE sources (
 """
 
 # Made only with --ident-index: the identifier-shaped words of each chunk, kept
-# whole, one row per chunk with the chunk's rowid. FTS5 splits `set_scan_configuration`
+# whole, one row per chunk with the chunk's rowid. FTS5 splits `set_widget_configuration`
 # into three tokens for prose search; here `_` and `-` stay inside a token.
 IDENT_SCHEMA = """
 CREATE VIRTUAL TABLE idents USING fts5(words, tokenize = "unicode61 tokenchars '_-'");
@@ -198,7 +198,7 @@ MESSAGE_CODE_RE = re.compile(r"[A-Z][A-Z0-9]{1,9}-\d{2,5}")
 def identifiers(*texts: str) -> list[str]:
     """The identifier-shaped words of some text, lowercased and without the
     punctuation around them: they hold `_`, start with `-`, or are a message
-    code (ADES-002). The rule the server applies to a query."""
+    code (WDG-002). The rule the server applies to a query."""
     found = []
     for text in texts:
         for raw in (text or "").split():
@@ -236,7 +236,7 @@ def is_noise(heading: str, body: str) -> bool:
 
     A contents page is a dense pile of the document's own section titles, so it
     matches almost any query and outranks the page that actually answers it --
-    "DRC Rule K23 . . . 151" beats the text of rule K23. Flagged rather than
+    "DRC Rule C23 . . . 151" beats the text of rule C23. Flagged rather than
     dropped: the chunks stay searchable, just demoted at query time.
     """
     h = " ".join(heading.lower().split())

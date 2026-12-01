@@ -1,7 +1,7 @@
 # Retrieval measurement on a real corpus
 
 Measured, not assumed: the test set, the method, the numbers and the decisions
-they drove, on one corpus — 24 Synopsys and Siemens Tessent manuals, 23,856
+they drove, on one corpus — 24 manuals from two vendors, 23,856
 pages, 14,860 sections. The method transfers; the numbers are this corpus's.
 Reproduce them with `scripts/eval_search.py` against the corpus's
 `eval/questions.jsonl`.
@@ -18,7 +18,7 @@ while reading its answer:
 | concept | 20 | natural wording, sharing some of the section's terms |
 | paraphrase | 11 | deliberately avoids the section's own terms |
 
-19 figure questions — 10 from Tessent manuals, 9 from Synopsys — come from
+19 figure questions — 10 from one vendor's manuals, 9 from the other's — come from
 `sample_sections.py --figures` (seeds 11 and 13), each written after looking at
 the figure. Five are answerable only from words inside a raster image: step
 names in a flowchart, signal names in a waveform, column names in a table.
@@ -33,12 +33,14 @@ them.
 
 ## Whole-corpus baseline (2026-11-12)
 
-The 76 questions above were drawn when the corpus had 24 manuals. Production
-now has 34 documents (26,491 chunks), and ten of them, 12,364 chunks, had no
-question: the eight PrimeTime-family manuals (`pt-cmds`, `pt-errors`,
-`pt-vars-attrs`, `pt-invoke`, `primelib-cmds`, `primelib-ug`, `psug`, `ptug`)
-and two older IJTAG editions. The set now has 146 questions, over a copy of
-production's live index (`mcp-index.sqlite3`, built 2026-11-10, code `1fa341f`).
+The 76 questions above were drawn when the corpus had 24 manuals. The live
+corpus now has 34 documents (26,491 chunks), and ten of them, 12,364 chunks,
+had no question: the eight manuals of one tool family (a command reference, a
+message reference, a variable-and-attribute reference, a 4-chunk invocation
+page, a library tool's command reference, and three user guides of 173, 779 and
+1,413 pages) and two older editions of one prose guide. The set now has 146
+questions, over a copy of the live corpus's index (`mcp-index.sqlite3`, built
+2026-11-10, code `1fa341f`).
 
 What changed in the set:
 
@@ -47,13 +49,13 @@ What changed in the set:
   with the file form, the quote form, or both, the 76 give the same rank on
   every question (`eval_search.py --compare`: 0 rank changes).
 - 70 new questions, written with the answer section open and carrying `quote`
-  answers only: 43 for the eight PrimeTime-family manuals (5 or 6 each, 3 for
-  `pt-invoke`, whose whole text is 4 chunks), 4 figure questions
-  (2 each for `ptug` and `primelib-ug`), 15 top-ups so that every current
-  document has at least 3, and 8 `version` questions for the IJTAG manual.
-  Of the large chunks (`psug`, `ptug`, `primelib-ug`: 8,000 to 9,000
-  characters each) the question author read the opening of each section, not
-  all of it, and wrote each question from what was read.
+  answers only: 43 for the eight manuals of the tool family (5 or 6 each, 3 for
+  the invocation page, whose whole text is 4 chunks), 4 figure questions
+  (2 each for two of the three user guides), 15 top-ups so that every current
+  document has at least 3, and 8 `version` questions for the prose guide that
+  has three editions. Of the large chunks (the three user guides: 8,000 to
+  9,000 characters each) the question author read the opening of each section,
+  not all of it, and wrote each question from what was read.
 - A `version` question carries `document` and `version`, and `eval_search.py`
   searches that edition only, as `search_docs` does. Before this change every
   question was a plain search, which answers from the edition in use, so a
@@ -86,7 +88,7 @@ Scores, through the shipped defaults:
 | | all | 146 | 74% | 90% | 93% | 0.820 |
 
 The new questions score above the old ones, and the cause is not known. Their
-authors read the answer first, as the old ones did, and the PrimeTime-family
+authors read the answer first, as the old ones did, and the tool family's
 manuals are made of small entries (a variable, a command or a message each)
 whose first line names the thing a question names, which a lexical index
 matches well. The old set's paraphrase row (45% at rank 1) is still the
@@ -96,21 +98,21 @@ Every new question that did not rank first was read against what ranked above
 it before it was recorded. Six answers, in five questions, were added where
 another section answers as well, each with a note in the question file:
 
-- `report_variation_bottleneck` (q59): the command's own man page in
-  `pt-cmds` ranked first and answers the question.
-- `si_multi_input_switching_tied_input_filter` (q63): the variable's man page
-  in `pt-vars-attrs` ranked first and lists the same values; the user guide's
+- `report_widget_bottleneck` (q59): the command's own man page in the
+  command reference ranked first and answers the question.
+- `widget_multi_input_tied_filter` (q63): the variable's man page in the
+  variable reference ranked first and lists the same values; the user guide's
   continuation chunk is a second answer.
-- `gui_create_pref_key` (q79): the question names no tool and Design
-  Compiler's reference documents the same option in the same words.
-- Ring against hierarchical SMS architecture (q104): the two sections say in
+- `gadget_create_pref_key` (q79): the question names no tool and a second tool's
+  reference documents the same option in the same words.
+- A ring against a hierarchical architecture (q104): the two sections say in
   the same words that only a complete ring can be bypassed.
-- Defect test summary table (q110): the sibling Silicon.da guide's table says
-  the same as the Yield Explorer guide's; the question names no product.
+- Defect test summary table (q110): a sibling guide's table says the same as
+  the other guide's; the question names no product.
 
 Four new questions still miss, recorded as they are: q66 (extracted timing
 models and level shifters, a reworded question: nothing in the top ten was
-found to answer it), q72 (names no option or tool; PrimeTime's
+found to answer it), q72 (names no option or tool; one tool's
 minimum period section ranks first, and the question was first filed as
 `identifier` although it names no identifier, so its kind was changed to
 `paraphrase` after the first score, the rank unchanged), q78 (rank 9: the user
@@ -167,7 +169,7 @@ held-out `real` questions, asked by someone who had not read the answer.
 Four changes that need no reconversion, each scored on the 146 questions of the
 whole-corpus baseline above against a control: an index rebuilt from the same
 converted corpus with the code on `main` (`1fa341f`), which reproduces
-production's live index exactly (74% hit@1, 90% hit@3, 93% hit@5, MRR 0.820,
+the live corpus's index exactly (74% hit@1, 90% hit@3, 93% hit@5, MRR 0.820,
 26,491 chunks). One scratch index per measurement, built with `--out` into a
 work copy of the corpus; `eval_search.py --compare` read question by question.
 
@@ -193,9 +195,9 @@ old rule back, so "moved" reads old rule to current. Demoting front matter by
 its whole heading changed no rank on these questions (none of them is answered
 by a section whose heading merely begins with "Index" or "Contents"). The
 entity rule moved one question the wrong way: q103 ("what clock timing does
-dft_drc assume ...", answered in the Boundary Scan guide) ranked 2 under the old
+widget_drc assume ...", answered in a 227-page guide) ranked 2 under the old
 rule and 5 now; nothing moved the other way. The rule exists for questions such
-as "what does set_scan_configuration do", of which this set has few that the
+as "what does set_widget_configuration do", of which this set has few that the
 old rule missed; one question is the whole difference.
 
 ## Orphaned sub-chunks
@@ -208,8 +210,8 @@ are never furniture. Finding them was not the problem; attributing them was,
 and a running header is luck, not a guarantee. The two manuals holding eight of
 the eleven have since been rebuilt with `rebuild_reference.py`, which names the
 command on every such chunk — see "What rebuilding the two reference manuals
-changed" below. The other three sit in `etassemblereference` and `tmax-rules`,
-which were not rebuilt.
+changed" below. The other three sit in a 498-page prose guide and a 457-page
+rules reference, which were not rebuilt.
 
 ## Semantic search: measured, and not built
 
@@ -246,7 +248,7 @@ does not would be the reason to revisit.
 ## What a client reads to reach the answer
 
 `eval_search.py --cost` counts the characters a client takes in on the way to
-the answer, through the tools as they ship. Production's corpus (34 documents,
+the answer, through the tools as they ship. The live corpus (34 documents,
 26,491 chunks), read through its live index, all 76 questions, 70 of which reach
 their answer in the top ten (ranking as before: 68% hit@1, 92% hit@5, MRR
 0.789):
@@ -275,7 +277,7 @@ The first version of the passages split a section at blank lines. The converter
 puts a blank line between every bullet and the paragraph that explains it, and
 keeps no indentation, so a list is many small blocks, and the scorer kept some
 and dropped the ones between: the answer to "what kinds of black boxes does
-Design Compiler topographical mode support?" came back with the explanation of
+a named synthesis mode support?" came back with the explanation of
 its first kind missing, in the middle of the list that is the answer. Measured
 on the 30 answer sections that version narrowed, counting each gap that has text
 on both sides and a list item, a lead-in (a paragraph ending in a colon) or a
@@ -313,9 +315,8 @@ question's words that the whole section holds, the narrowed ones kept 99.4% on
 average and at worst 86% (one of the 23 lost a word). That is a floor on
 recall, not recall; the queries here are the full questions, and a client that
 passes two keywords narrows differently. Reading seven of the narrowed sections
-(black boxes, automatic mode, `-applies_to`, `-Cell_constraints`,
-`+ntb_solver_bias_mode_auto`, `report_scan_path` and boundary-scan pin mapping)
-against their questions, each still held what the question asks. Real use
+(black boxes, an automatic mode, two command options, a plus-argument, a path
+report and a pin mapping) against their questions, each still held what the question asks. Real use
 (`real` questions) is what would show passages leaving the answer out.
 
 ## Figures
@@ -348,7 +349,7 @@ figures — once it was allowed past the window after the previous figure. Held
 to that window, one of them had 5 of 113 tied.
 
 The layout model is the cost, ~0.2 s a page, and the pre-filter keeps it off
-pages that cannot hold a figure: the 3,202-page command dictionary needed it on
+pages that cannot hold a figure: the 3,202-page command reference needed it on
 5. Its ONNX sessions are created when `pymupdf.layout` is imported, each with a
 thread per core, so parallel jobs ran every document about six times slower
 than one job alone (283 s against 1,830 s for the same guide). A thread cap did
@@ -369,7 +370,7 @@ files, stemmed, with the OR fallback:
 Captions and drawn labels change nothing: the caption is already a line of the
 section's text, and so, as picture soup, are most vector figures' labels. OCR
 is what moves figure questions — 14 of 19 in the top five to 18 of 19 — by
-making findable the words that exist only as pixels: block names in an EDT
+making findable the words that exist only as pixels: block names in a block
 diagram, the steps of a repair flowchart, the headings of a table screenshot.
 It cost the text questions nothing; one moved from rank 4 to 5. The figure
 question still missed asks about waveform signal names, which OCR reads worst.
@@ -385,18 +386,18 @@ badly — waveforms and dense schematics.
 
 ## What rebuilding the two reference manuals changed
 
-`syn2` and `tshell-ref` had been converted with `convert_manual.py`, so no chunk
-in this corpus carried a page number or the name of the command it documented —
-failure mode 1, live, in the two manuals most exposed to it. Rebuilt with
-`rebuild_reference.py`:
+The 3,202-page and 6,414-page command references had been converted with
+`convert_manual.py`, so no chunk in this corpus carried a page number or the
+name of the command it documented — failure mode 1, live, in the two manuals
+most exposed to it. Rebuilt with `rebuild_reference.py`:
 
-| | syn2 | tshell-ref |
+| | 3,202-page reference | 6,414-page reference |
 |---|---|---|
 | chunks | 856 → 1,645 | 6,393 → 4,511 |
 | naming their command | 0 → 1,643 (99.9%) | 0 → 4,246 (94.1%) |
 | carrying page numbers | 0 → all | 0 → all |
 
-Every bare `Description` or `Arguments` chunk in syn2 now names its command and
+Every bare `Description` or `Arguments` chunk in the 3,202-page reference now names its command and
 carries a `Title › command` breadcrumb; the two chunks that name none are the
 copyright pages. Across the corpus the index went from 14,860 chunks and no
 entities at all to 13,767 chunks and 2,653 entities, so `lookup_entity` answers
@@ -412,24 +413,24 @@ On the same 76 questions, the gain is in the first result rather than the page:
 | identifier hit@1 | 69% | **85%** |
 
 The rebuild renames every section in both manuals, which breaks any test
-question pointing into them and every figure link in `tshell-ref`. The answers
+question pointing into them and every figure link in the 6,414-page reference. The answers
 were remapped by matching each old chunk's text, kept in `.rebuild-backup`,
 against the new sections (`scripts/remap_answers.py` does that now); the
 figures were re-extracted. Budget for both after any rebuild.
 
-## Reconverting `tshell-ref-2026-2` with entries kept whole (2026-11-12)
+## Reconverting the 6,414-page reference with entries kept whole (2026-11-12)
 
-The Tessent Shell reference had 3,070 chunks (of 4,511) carrying the page
-footer "N-NNN Software Version 2026.2", 104 chunks headed by one command and
+The 6,414-page command reference had 3,070 chunks (of 4,511) carrying the page
+footer "N-NNN Edition 2026.2", 104 chunks headed by one command and
 owned by another (examples cut one bold command line per chunk, 110 bytes
 each), 23 chunks that were only a breadcrumb, and 66% of owned chunks naming
 their owner. It was reconverted in a work copy with two changes to the
 converter: a footer made of plain words and a changing number is page furniture
 (a line holding an identifier, an option or a number glued to letters is not),
 and the pieces of one entry are packed back up to 9,000 characters. Figures
-were extracted again and read with Tesseract. Production was not touched.
+were extracted again and read with Tesseract. The live corpus was not touched.
 
-| `check_corpus.py`, tshell-ref | before | after |
+| `check_corpus.py`, 6,414-page reference | before | after |
 |---|---|---|
 | chunks | 4,511 | 2,339 |
 | median chunk, characters | 1,258 | 4,527 |
@@ -442,8 +443,8 @@ were extracted again and read with Tesseract. Production was not touched.
 | PDF words found in chunks (30 sampled pages) | not measured | 93% |
 
 The one mismatch left is a false positive of the checker: the entry
-`report_edt_configurations` prints an example whose script has a bold line
-`set_edt_pins...`, which the checker reads as another entry's heading.
+`report_widget_configurations` prints an example whose script has a bold line
+`set_widget_pins...`, which the checker reads as another entry's heading.
 Attribution fell by 1.4 points because the pieces that used to be orphans are
 now inside the entries they belong to, but 7.3% of the chunks (171) are still owned
 by none: the front matter, contents and lists of figures, and the chapters that
@@ -462,12 +463,12 @@ index of the unchanged copy, `--compare` read question by question:
 | after | 72% | 88% | 92% | 0.804 |
 
 Six questions moved, and two of them are the reconversion's: q42 (which
-HsioIsolationMultiplexer property is the WLAST output pin) fell from 1 to 3,
+WidgetMux property is the final-word output pin) fell from 1 to 3,
 because its continuation chunk and the examples chunk, which also hold the
 word, now rank above the chunk with the property's description; q11 (a message
-printed during EDT rules checking) rose from 2 to 1, because the reference
+printed during rules checking) rose from 2 to 1, because the reference
 result that outranked the guide was a one-line fragment of the
-`report_edt_configurations` example, a chunk of its own, and is now inside that
+`report_widget_configurations` example, a chunk of its own, and is now inside that
 entry's chunk, which ranks lower. q05 fell from 3 to
 5 as other reference chunks moved above it. Three questions about other
 manuals (f20, q103, q78) moved by one rank or two with no change to their
@@ -480,7 +481,7 @@ entry's example sooner (the chunks hold whole entries now), and what packing
 costs entries that used to be chunks of their own (a packed chunk keeps the
 heading of its first piece).
 
-### Why `tmax-rules` ties 34% of its figures
+### Why the 457-page rules reference ties 34% of its figures
 
 49 of its 74 figures are tied to no section. Every one of the 49 sits on a page
 that holds two sections (the median page belongs to two sections), and none has a caption (DRC rule diagrams are
@@ -490,11 +491,11 @@ declines, and with no caption nothing else applies. The 25 figures on a page of
 one section are tied. Nothing was changed. The figures are still served by
 page.
 
-### `pt-cmds`
+### The 2,935-page command reference
 
 Not reconverted. The plan called for it only if the checker or the new
 questions showed the Tcl-comment scraps hurting: the checker's two warnings for
-`pt-cmds` are 3 chunks with furniture and its owner-named share (88.5%, under
+it are 3 chunks with furniture and its owner-named share (88.5%, under
 the 90% line), and of the 6 new questions answered there, 5 are in the top five
 and the sixth (q78) ranks 9 behind user-guide sections, not behind a scrap.
 
@@ -502,26 +503,25 @@ and the sixth (q78) ranks 9 behind user-guide sections, not behind a scrap.
 
 `enrich_chunks.py --dry-run --list-furniture` over both collections of a work
 copy, the lists read, then applied to the five documents whose lists were
-running titles, page numbers and page labels and nothing else:
-`etassemblereference-2021-2` (491 copies of its running title),
-`tshell-ijtag-user-2022-4` and `-2026-2` (the title cut by highlight tags
-around its apostrophe, and "N-N Software Version 2026.2"), `tshell-mbist-user-2026-2`
-(462 page labels, chapter and appendix) and `ye-data-intg` (465 running titles
-and 465 bare page numbers). The first dry run found nothing in the IJTAG
-editions because of the apostrophe, and left the appendix labels ("A-12 ...")
-of the MemoryBIST guide; both were fixed in `enrich_chunks.py` and the pass
-repeated.
+running titles, page numbers and page labels and nothing else: a 498-page
+prose guide (491 copies of its running title), two editions of one guide of 216
+and 286 pages (the title cut by highlight tags around its apostrophe, and
+"N-N Edition 2026.2"), a 976-page guide (462 page labels, chapter and appendix)
+and a 478-page guide (465 running titles and 465 bare page numbers). The first
+dry run found nothing in the two editions because of the apostrophe, and left
+the appendix labels ("A-12 ...") of the 976-page guide; both were fixed in
+`enrich_chunks.py` and the pass repeated.
 
 | `check_corpus.py`, 34 documents | before | after |
 |---|---|---|
-| chunks holding page furniture | 4,088 | 23 (`vcs` 17, `dftug` 3, `pt-cmds` 3) |
+| chunks holding page furniture | 4,088 | 23 (a 2,429-page guide 17, a 1,168-page guide 3, the 2,935-page reference 3) |
 | warnings | 40 | 32 |
-| empty chunks | 12 outside tshell-ref (`atpg-gd` 2, `tshell-user` 5, `tsi-usage-ref` 5) | 12 |
+| empty chunks | 12 outside the 6,414-page reference (a 780-page guide 2, a 1,024-page guide 5, a 326-page guide 5) | 12 |
 
-The 23 left are a standalone "Feedback" line in `vcs`'s contents and running
-titles `enrich_chunks.py` does not recognise; they were not touched. Scored on
-the 138 text and figure questions after this pass and the tshell-ref
-reconversion above: 71% hit@1, 88% hit@3, 92% hit@5, MRR 0.801 (before: 72%,
+The 23 left are a standalone "Feedback" line in the 2,429-page guide's contents
+and running titles `enrich_chunks.py` does not recognise; they were not
+touched. Scored on the 138 text and figure questions after this pass and the
+reconversion of the 6,414-page reference above: 71% hit@1, 88% hit@3, 92% hit@5, MRR 0.801 (before: 72%,
 89%, 93%, 0.810). Besides the reference's questions, q110 moved from 1 to 2 and
 f05 from 5 to 4, both in documents whose chunks lost furniture.
 
@@ -529,8 +529,8 @@ Empty chunks: the cause is a line of a printed script or a table rule that the
 text layer sets flush left ("#  ------  -----", a bare "#"), which the chunker
 cut at as a heading and left as a chunk of one line. The fix (a heading must
 hold a letter or digit) is in `convert_manual.py`, so it reaches a document only
-when that document is converted again: reconverting `atpg-gd` in the pilot below
-left no empty chunk (the other two were not converted). The 12 stay in the work
+when that document is converted again: reconverting the 780-page guide in the
+pilot below left no empty chunk (the other two were not converted). The 12 stay in the work
 copy until they are.
 
 ## Prose pilot: `convert_manual.py` against Docling (2026-11-12)
@@ -540,8 +540,8 @@ copy indexed whole: (a) `convert_manual.py --shape prose` as it is on `main`,
 then `enrich_chunks.py` (which writes the breadcrumbs; without it every chunk
 fails the checker's breadcrumb check), figures extracted again and read with
 Tesseract; (b) `convert_docling.py` (Docling was already installed), same
-figure steps. `bsdxg` is the small one (227 pages), `dftug` the large (1,168),
-`atpg-gd` the Tessent one (780). Docling stopped on `atpg-gd` twice, once inside
+figure steps. The three are a 227-page guide, a 1,168-page guide and a 780-page
+guide. Docling stopped on the 780-page guide twice, once inside
 a batch and once alone, with a segmentation fault in the layout model's
 convolution ("not enough memory: you tried to allocate 13,107,200 bytes"); the
 unchanged conversion stands in for it below. Content is `check_corpus.py`'s
@@ -549,19 +549,19 @@ share of 30 sampled PDF pages' words found in the chunks claiming the page.
 
 | | current (no pages) | (a) `convert_manual.py` | (b) Docling |
 |---|---|---|---|
-| **`bsdxg`** chunks / median characters | 81 / 5,076 | 152 / 314 | 46 / 8,647 |
+| **227-page guide** chunks / median characters | 81 / 5,076 | 152 / 314 | 46 / 8,647 |
 | pages on chunks | 0% | 100% | 100% |
 | figures tied to a section | 97.7% | 100% | 97.7% |
 | content | 98.1% | 94.5% | 96.0% |
 | `--strict` | WARN (no pages) | ok | ok |
 | conversion time | | 61 s (0.27 s a page) | 148 s (0.65 s a page) |
-| **`dftug`** chunks / median characters | 402 / 5,520 | 691 / 459 | 226 / 8,660 |
+| **1,168-page guide** chunks / median characters | 402 / 5,520 | 691 / 459 | 226 / 8,660 |
 | pages on chunks | 0% | 100% | 100% |
 | figures tied | 92.9% | 98.7% | 99.1% |
 | content | 99.0% | 95.7% | 95.3% |
 | `--strict` | WARN | ok | ok |
 | conversion time | | 271 s (0.23 s a page) | 668 s (0.57 s a page) |
-| **`atpg-gd`** chunks / median characters | 765 / 1,256 | 442 / 1,799 | crashed |
+| **780-page guide** chunks / median characters | 765 / 1,256 | 442 / 1,799 | crashed |
 | pages on chunks | 0% | 100% | |
 | figures tied | 99.1% | 100% | |
 | content | 100% | 99.9% | |
@@ -576,8 +576,8 @@ these three manuals are 12 of them):
 | (a) | 70% | 88% | 91% | 0.795 | 10,117 / 9,618 |
 | (b) | 72% | 88% | 91% | 0.804 | 10,117 / 9,616 |
 
-Moves against the current conversion: (a) q09 1 to 4 (`dftug`), q03 1 to 2
-(`atpg-gd`), f12 2 to 1, q05 5 to 6 and q103 6 to 7 (documents not converted);
+Moves against the current conversion: (a) q09 1 to 4 (1,168-page guide), q03 1
+to 2 (780-page guide), f12 2 to 1, q05 5 to 6 and q103 6 to 7 (documents not converted);
 (b) f12 2 to 1, q05 5 to 6, q103 6 to 7. Nothing in (b) moved a question
 of the converted manuals, which is no evidence for it: only two manuals were
 converted and each has few questions. The cost of reaching the answer is
@@ -585,35 +585,36 @@ within 2% of the current conversion either way.
 
 What the table shows and does not. Both converters give every chunk a page, pass
 the strict check once the breadcrumbs are there, and tie the same or more
-figures. Chunk shape differs a great deal: `convert_manual.py` cut `bsdxg` into
+figures. Chunk shape differs a great deal: `convert_manual.py` cut the 227-page guide into
 chunks with a median of 314 characters (the current ones: 5,076), where Docling
 merges to about 8,650; the retrieval numbers above do not tell which suits an
 agent better. Content found in the chunks fell by 3 to 5 points for both on
-`bsdxg` and `dftug`; the sample is 30 pages, so a difference of that size is one
+the 227- and 1,168-page guides; the sample is 30 pages, so a difference of that size is one
 page's words, and which words were lost was not read. Docling is 2.4 times
 slower, needs several gigabytes, and failed on one of three. Which converter
 the older editions get is the user's decision.
 
 ## Prose chunk size: cause, fix, and the pilot redone (2026-11-12)
 
-The first pilot cut `bsdxg` into 152 chunks with a median of 323 characters (51
-under 200) and `dftug` into 691 with a median of 473, against 5,231 and 5,650 in
-the work copy's existing conversions (production's).
+The first pilot cut the 227-page guide into 152 chunks with a median of 323
+characters (51 under 200) and the 1,168-page guide into 691 with a median of
+473, against 5,231 and 5,650 in the work copy's existing conversions (the live
+corpus's).
 
-**Cause.** Not a change in the code. `convert_manual.py` was run on `bsdxg` at
+**Cause.** Not a change in the code. `convert_manual.py` was run on the 227-page guide at
 eight commits from the first (`6c2e7d0`, 2026-08-09) to `dbe40aa`: every one
 gives 152 to 156 chunks with a median of 281 to 362, so the chunker has cut
 there since it was committed. The first commit's output has the same
-`full.md` as production's (401,597 characters, the same 88 level-1 and 34
+`full.md` as the live conversion (401,597 characters, the same 88 level-1 and 34
 level-2 headings), so the difference is in the chunking, not the extraction:
 the manual sets its captions and callouts in a larger font, pymupdf4llm writes
-them as `#` and `##` lines, and the chunker cuts at each. Production's
-`bsdxg` has 81 chunks and its sections folder is dated 2026-08-09 21:09,
+them as `#` and `##` lines, and the chunker cuts at each. The live conversion of
+that guide has 81 chunks and its sections folder is dated 2026-08-09 21:09,
 before the first commit; no committed version of the chunker reproduces its
 boundaries (variants of the top-level split matched 68 of its 79 chunk starts at
 best), so it was written by an earlier version that is not in git. Joining a
-chunk smaller than 500 characters to the next gives 82 chunks for `bsdxg` and
-397 for `dftug`, against production's 81 and 402.
+chunk smaller than 500 characters to the next gives 82 chunks for the 227-page
+guide and 397 for the 1,168-page one, against the live 81 and 402.
 
 **Fix.** `pack_small` in `convert_manual.py` joins a chunk under `MIN_CHUNK`
 (500 characters) to the one after it, never past `MAX_CHUNK` and never across a
@@ -637,23 +638,23 @@ pages' words found in the chunks claiming the page.
 
 | | current | fixed `convert_manual.py` | in-place backfill |
 |---|---|---|---|
-| **`bsdxg`** chunks / median / under 200 | 81 / 5,231 / 5 | 82 / 4,007 / 0 | 81 / 5,231 / 5 |
+| **227-page guide** chunks / median / under 200 | 81 / 5,231 / 5 | 82 / 4,007 / 0 | 81 / 5,231 / 5 |
 | pages on chunks | 0% | 100% | 100% (97.5% matched, 2 chunks from the next one's page) |
 | figures tied | 97.7% | 100% | 100% |
 | content | 98.1% | 94.5% | 96.4% |
 | `--strict` | WARN (no pages) | ok | WARN: 1 figure on the page after its section |
-| **`dftug`** chunks / median / under 200 | 402 / 5,650 / 26 | 397 / 5,433 / 1 | 402 / 5,650 / 26 |
+| **1,168-page guide** chunks / median / under 200 | 402 / 5,650 / 26 | 397 / 5,433 / 1 | 402 / 5,650 / 26 |
 | pages on chunks | 0% | 100% | 100% (94.0% matched; 24 from the next, 3 ends widened) |
 | figures tied | 92.9% | 98.7% | 98.4% |
 | content | 99.0% | 95.7% | 96.4% |
 | `--strict` | WARN (3 furniture, no pages) | ok | WARN: 2 figures, the 3 furniture |
-| **`atpg-gd`** chunks / median / under 200 | 765 / 1,285 / 163 | 269 / 6,716 / 0 | 765 / 1,285 / 163 |
+| **780-page guide** chunks / median / under 200 | 765 / 1,285 / 163 | 269 / 6,716 / 0 | 765 / 1,285 / 163 |
 | pages on chunks | 0% | 100% | 100% (98.7% matched, 10 from the next) |
 | figures tied | 99.1% | 100% | 99.4% |
 | content | 100% | 99.9% | 99.9% |
 | `--strict` | WARN (2 empty, no pages) | ok | WARN: 2 empty (not touched), 1 figure |
 
-The fixed `atpg-gd` is coarser than the existing one (269 chunks, median 6,716,
+The fixed 780-page guide is coarser than the existing one (269 chunks, median 6,716,
 against 765 and 1,285): the existing conversion cut it finer than any version of
 this chunker does, and the fix does not bring that back.
 
@@ -674,7 +675,7 @@ its answer phrase sits at the start of an 8,398-character chunk of the current
 conversion and, in the fixed one, in two chunks of 603 and 3,640 characters; the
 sentence that answers it ("If some scan cells exist in a top-level partition but
 ...") is in one chunk that ranks 2, so by that sentence the move is 1 to 2. q03
-(`atpg-gd`: when random patterns stop) goes from 1 to 2 because the answer's
+(the 780-page guide: when random patterns stop) goes from 1 to 2 because the answer's
 2,315-character chunk of the current conversion is part of an 8,947-character
 one in the fixed. f12 rose (2 to 1) and q05 and q103 fell by one in manuals
 that were not converted. An answer written as a phrase moves with the chunk
@@ -684,13 +685,13 @@ phrase landed.
 Backfill, built with the new `figures.json`: one move among the 138, f15 1 to 2.
 The bodies are the current ones, so the cause is not the text: with the page
 numbers backfilled and the old `figures.json` the index moves no question; the
-new one ties 30 more figures of `dftug` (and 1 each in the others) to sections
+new one ties 30 more figures of the 1,168-page guide (and 1 each in the others) to sections
 by their pages, which puts their text into those chunks. So "0 rank changes"
 holds for the backfilled pages and not for the figures they let
 `extract_figures.py` tie.
 
 Where the fixed arm and the backfill have a chunk with the same heading (48
-pairs in `bsdxg`, 241 in `dftug`, 175 in `atpg-gd`, matching the n-th chunk of
+pairs in the 227-page guide, 241 in the 1,168-page one, 175 in the 780-page one, matching the n-th chunk of
 each heading), the start pages are equal in 87.5%, 85.1% and 92.0%, and within
 a page in 91.7%, 88.0% and 94.3%. Most of the rest are not disagreements about
 one chunk: repeated headings ("Contents", "Table of Contents", "List of
@@ -712,8 +713,8 @@ sit on the page after their section's backfilled end).
 
 ### What the content shortfall is
 
-On the sampled pages of the fixed arm only two are below 90%: p219 of `bsdxg`
-(87%) and p202 of `dftug` (89%). The words missing from the chunks that claim a
+On the sampled pages of the fixed arm only two are below 90%: p219 of the
+227-page guide (87%) and p202 of the 1,168-page guide (89%). The words missing from the chunks that claim a
 page are of two kinds, and neither is text the converter dropped. (1) Running
 headers and footers the converter's furniture pass removes on purpose:
 "feedback", "chapter", and the words of the chapter title on every page
@@ -722,8 +723,8 @@ reading of the page, not in the chunks: two or three words run together
 ("delaytest", "periodtest", "variablesetingtest") and words with a doubled
 letter missing ("comand", "atribute", "mesage", "controler", "asembly"), which
 are the PDF's text layer for table cells and double-letter ligatures and are in
-no chunk of the document. Over all 218 pages of `bsdxg` the mean is 93.3% and 49
-pages are under 90%; `dftug` 96.2% and 58 of 1,152; `atpg-gd` 100%. The current
+no chunk of the document. Over all 218 pages of the 227-page guide the mean is 93.3% and 49
+pages are under 90%; the 1,168-page guide 96.2% and 58 of 1,152; the 780-page guide 100%. The current
 conversion scored higher (98 to 100%) because it kept the header lines. Whether
 that is a loss depends on whether a header is content: for citing a chapter it
 is not. The pages under 90% on all pages were not read one by one; the eight
@@ -733,7 +734,9 @@ lowest of each sample were.
 
 The user decided that existing manuals get pages in place (the pilot above:
 reconverting moved five questions, in place moved none). The prototype became
-`scripts/backfill_pages.py`. It writes only `page_start` and `page_end` to the
+`scripts/backfill_pages.py`. The 23 documents are called guide A to guide W in
+the order of the table under "Per document" (guides Q, R and S are three
+editions of one guide); the labels belong to this section. It writes only `page_start` and `page_end` to the
 manifest (bodies, `full.md`, file names and headings are not opened for
 writing), copies the manifest to `.rebuild-backup/manifests-<date>-pre-pages/`
 first, and has `--dry-run` and `--redo`.
@@ -745,12 +748,12 @@ letter ("comand") still matches. A chunk's start is estimated from every probe
 slid along its first 600 characters, and the estimate the most probes agree on
 is taken (ties: nearest where the chunks before it leave off). That fixed two
 real mistakes found while building it: a table header that is the same in a
-dozen tables (`ye-data-intg`, the one `--strict` FAIL of the first run), and a
+dozen tables (guide J, the one `--strict` FAIL of the first run), and a
 cross-reference to the next chapter inside the previous chunk's "Related
 Topics". The end is the last words of the chunk found between its start and the
 next chunk's, no nearer than 0.6 of the chunk's length from its start (a 7,914
 character chunk had ended on its own first page, on an earlier repeat of its
-closing words: `tshell-ijtag-user-2025-2` p131). A start more than 150,000
+closing words: guide R, p131). A start more than 150,000
 characters beyond where the search stands must be confirmed by a second probe,
 so one repeated phrase cannot carry every later chunk with it. A chunk is still
 never searched for behind the previous one's start, so a wrong early match is
@@ -788,24 +791,25 @@ Two measurements, neither a gold standard.
 *Against the PDF's outline.* A chunk whose first heading equals exactly one
 bookmark title has that bookmark's page as its true start page: 4,060 of the
 7,647 chunks. The start page equals the bookmark's in 96.6% (3,920) and is
-within one page in 97.0% (3,937); lowest `ye-data-intg` 86% and `tmax-ug` 87%.
+within one page in 97.0% (3,937); lowest guide J 86% and guide G 87%.
 Most misses are false golds: the table of contents is cut into many chunks all
-headed "Contents" (23 of `tmax-ug`'s 30 misses; without them 96.6%). The
+headed "Contents" (23 of guide G's 30 misses; without them 96.6%). The
 prototype on the three pilot manuals scored 176 of 196, 29 of 33 and 417 of 429
 against 180, 30 and 422 here.
 
 *Chunk words on the claimed pages*, the spot check from the pilot (a stride
 sample of the chunks; the first 12 distinct words of 4 letters or more must be
 on the start page, 75% of them, and the last 12 on the end page or the one
-before): `bsdxg` 78 of 79, `dftug` 182 of 188, `atpg-gd` 191 of 193 (prototype:
-78, 183, 193). The pilot's "47 of 54 on `bsdxg`" was taken with a rule that was
-not recorded and is not comparable. Every sampled chunk has its words
-somewhere in its page range (`bsdxg` 79 of 79).
+before): the pilot's 227-page guide (guide B) 78 of 79, its 1,168-page guide
+(guide D) 182 of 188, its 780-page guide (guide L) 191 of 193 (prototype:
+78, 183, 193). The pilot's "47 of 54" on the 227-page guide was taken with a
+rule that was not recorded and is not comparable. Every sampled chunk has its
+words somewhere in its page range (guide B 79 of 79).
 
 The end page is the weaker half. It can be a page early or late: a chunk that
 closes on the lines naming the previous and next topic (these manuals print
 them at a page's foot) ends where those are, and the nearest repeat of ordinary
-closing words can be on an earlier page. `silicon-da-loc-data-intg` p439 is an
+closing words can be on an earlier page. Guide E's p439 is an
 example: the content check reads p439 as 62% in the chunk that claims it,
 because the chunk before it is given an end on p437 and the page's first lines
 are its tail. Not vouched for: any single end page.
@@ -823,36 +827,36 @@ slightly different things.
 
 | document | chunks | matched | end from next | bounded | neighbour | figures | tied before | tied after | content before | content after | --strict after |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| bsdrm-q-2019-12 | 64 | 63 | 0 | 0 | 1 | 87 | 94% | 99% | 93% | 90% | WARN: figure-outside-section |
-| bsdxg-q-2019-12 | 81 | 79 | 0 | 0 | 2 | 44 | 98% | 100% | 98% | 96% | WARN: figure-outside-section |
-| dcug-v-2023-12 | 317 | 298 | 0 | 1 | 18 | 225 | 92% | 100% | 100% | 98% | WARN: figure-outside-section |
-| dftug-v-2023-12-sp1 | 402 | 378 | 1 | 8 | 15 | 548 | 93% | 99% | 99% | 96% | WARN: figure-outside-section,furniture |
-| silicon-da-loc-data-intg | 129 | 119 | 2 | 0 | 8 | 113 | 56% | 94% | 98% | 95% | WARN: content-gap,figure-outside-section |
-| smsug-y-2026-03-sp2 | 76 | 75 | 1 | 0 | 0 | 51 | 67% | 84% | 100% | 97% | WARN: figure-outside-section |
-| tmax-ug-v-2023-12 | 456 | 413 | 3 | 11 | 29 | 517 | 68% | 97% | 100% | 97% | WARN: figure-outside-section |
-| tmsmsvmug-y-2026-03-sp2 | 47 | 45 | 2 | 0 | 0 | 37 | 86% | 97% | 97% | 97% | WARN: figure-outside-section |
-| vcs | 446 | 408 | 3 | 1 | 34 | 263 | 75% | 87% | 100% | 98% | WARN: furniture |
-| ye-data-intg | 96 | 89 | 3 | 0 | 4 | 120 | 70% | 98% | 100% | 100% | ok: ok |
-| 9-tessent-deterministic-on-chip-compare-diagnosis-tessent-streaming-scan-network | 5 | 3 | 0 | 0 | 2 | 34 | 71% | 100% | 99% | 99% | ok: ok |
-| atpg-gd-2025-2 | 765 | 754 | 2 | 8 | 1 | 348 | 99% | 99% | 100% | 100% | WARN: empty-chunk,figure-outside-section |
-| edt-gd-2025-2 | 362 | 358 | 0 | 3 | 1 | 101 | 97% | 100% | 100% | 99% | WARN: figure-outside-section |
-| etassemblereference-2021-2 | 518 | 514 | 2 | 0 | 2 | 24 | 100% | 100% | 100% | 97% | ok: ok |
-| tessent-diagnosis-user-2025-2 | 396 | 395 | 0 | 0 | 1 | 165 | 95% | 100% | 100% | 100% | ok: ok |
-| tessentmbist-useref-2025-2 | 549 | 537 | 7 | 0 | 5 | 69 | 97% | 100% | 100% | 100% | ok: ok |
-| tshell-ijtag-user-2022-4 | 75 | 73 | 1 | 0 | 1 | 41 | 100% | 100% | 99% | 99% | ok: ok |
-| tshell-ijtag-user-2025-2 | 79 | 78 | 0 | 0 | 1 | 47 | 100% | 100% | 100% | 100% | ok: ok |
-| tshell-ijtag-user-2026-2 | 292 | 290 | 1 | 0 | 1 | 85 | 93% | 99% | 100% | 94% | ok: ok |
-| tshell-mbist-user-2026-2 | 765 | 757 | 6 | 1 | 1 | 151 | 97% | 97% | 100% | 93% | WARN: figure-outside-section |
-| tshell-siliconinsight-2025-2 | 335 | 332 | 1 | 1 | 1 | 73 | 90% | 100% | 100% | 99% | WARN: figure-outside-section |
-| tshell-user-2025-2 | 1161 | 1143 | 0 | 17 | 1 | 349 | 94% | 98% | 100% | 100% | WARN: empty-chunk,figure-outside-section |
-| tsi-usage-ref-2025-2 | 231 | 222 | 0 | 6 | 3 | 159 | 100% | 100% | 100% | 100% | WARN: empty-chunk |
+| guide A | 64 | 63 | 0 | 0 | 1 | 87 | 94% | 99% | 93% | 90% | WARN: figure-outside-section |
+| guide B | 81 | 79 | 0 | 0 | 2 | 44 | 98% | 100% | 98% | 96% | WARN: figure-outside-section |
+| guide C | 317 | 298 | 0 | 1 | 18 | 225 | 92% | 100% | 100% | 98% | WARN: figure-outside-section |
+| guide D | 402 | 378 | 1 | 8 | 15 | 548 | 93% | 99% | 99% | 96% | WARN: figure-outside-section,furniture |
+| guide E | 129 | 119 | 2 | 0 | 8 | 113 | 56% | 94% | 98% | 95% | WARN: content-gap,figure-outside-section |
+| guide F | 76 | 75 | 1 | 0 | 0 | 51 | 67% | 84% | 100% | 97% | WARN: figure-outside-section |
+| guide G | 456 | 413 | 3 | 11 | 29 | 517 | 68% | 97% | 100% | 97% | WARN: figure-outside-section |
+| guide H | 47 | 45 | 2 | 0 | 0 | 37 | 86% | 97% | 97% | 97% | WARN: figure-outside-section |
+| guide I | 446 | 408 | 3 | 1 | 34 | 263 | 75% | 87% | 100% | 98% | WARN: furniture |
+| guide J | 96 | 89 | 3 | 0 | 4 | 120 | 70% | 98% | 100% | 100% | ok: ok |
+| guide K | 5 | 3 | 0 | 0 | 2 | 34 | 71% | 100% | 99% | 99% | ok: ok |
+| guide L | 765 | 754 | 2 | 8 | 1 | 348 | 99% | 99% | 100% | 100% | WARN: empty-chunk,figure-outside-section |
+| guide M | 362 | 358 | 0 | 3 | 1 | 101 | 97% | 100% | 100% | 99% | WARN: figure-outside-section |
+| guide N | 518 | 514 | 2 | 0 | 2 | 24 | 100% | 100% | 100% | 97% | ok: ok |
+| guide O | 396 | 395 | 0 | 0 | 1 | 165 | 95% | 100% | 100% | 100% | ok: ok |
+| guide P | 549 | 537 | 7 | 0 | 5 | 69 | 97% | 100% | 100% | 100% | ok: ok |
+| guide Q (2022.4) | 75 | 73 | 1 | 0 | 1 | 41 | 100% | 100% | 99% | 99% | ok: ok |
+| guide R (2025.2) | 79 | 78 | 0 | 0 | 1 | 47 | 100% | 100% | 100% | 100% | ok: ok |
+| guide S (2026.2) | 292 | 290 | 1 | 0 | 1 | 85 | 93% | 99% | 100% | 94% | ok: ok |
+| guide T | 765 | 757 | 6 | 1 | 1 | 151 | 97% | 97% | 100% | 93% | WARN: figure-outside-section |
+| guide U | 335 | 332 | 1 | 1 | 1 | 73 | 90% | 100% | 100% | 99% | WARN: figure-outside-section |
+| guide V | 1161 | 1143 | 0 | 17 | 1 | 349 | 94% | 98% | 100% | 100% | WARN: empty-chunk,figure-outside-section |
+| guide W | 231 | 222 | 0 | 6 | 3 | 159 | 100% | 100% | 100% | 100% | WARN: empty-chunk |
 
 Across the 23: figures tied 3,178 of 3,651 (87.0%) before, 3,562 (97.6%) after;
 mean content 99.2% before, 97.6% after. `--strict`: 0 FAIL, 23 warnings: 32
 `figure-outside-section` in 13 documents (a figure on a page outside its
-section's pages; the check cannot run without pages), 3 `furniture` in `dftug`,
+section's pages; the check cannot run without pages), 3 `furniture` in guide D,
 3 documents with `empty-chunk` (known), 1 `content-gap`. Two documents are still
-under the plan's 92% tied: `smsug` (84%) and `vcs` (87%). `bsdrm-q-2019-12`
+under the plan's 92% tied: guide F (84%) and guide I (87%). Guide A's
 content went 93% to 90%.
 
 ### Search
@@ -871,27 +875,29 @@ the bodies: pages let `extract_figures.py` tie more figures to sections, and a
 figure's text is searched with its section (the same move as in the pilot).
 ## The ten older editions, converted in the work copy (2026-11-13)
 
-The entries of the two `superseded.json` files (`dcug`, `tmax_rules`, `tmax_ug`;
-`atpg_gd_2022_4`, `edt_gd_2022_4`, `tshell_mbist_user_2022_4` and `_2025_2`,
-`tshell_ref_2022_4` and `_2025_2`, `tshell_user_2022_4`) were moved from
+The entries of the two `superseded.json` files (an 850-page guide, a 433-page
+rules reference and a 1,571-page guide in one collection; in the other, guides
+of 820, 394 and 928 pages, the 892- and 844-page editions of one guide, and the
+5,132- and 5,204-page editions of a command reference) were moved from
 `source/` to `new_docs/` in the work copy, their `superseded.json` entries
 removed (both files are now `[]`), and the work copy's index replaced by the
 Part 1 index so that only they were new. Then, with the code of `main` at
 `fb4ad2a`:
 
 ```
-python scripts/update_corpus.py H:\Playground\dq-work\corpus --dry-run --questions questions-quoteonly-all.jsonl --prose-converter convert_manual
-python scripts/update_corpus.py H:\Playground\dq-work\corpus          --questions questions-quoteonly-all.jsonl --prose-converter convert_manual
+python scripts/update_corpus.py <work-corpus> --dry-run --questions <questions> --prose-converter convert_manual
+python scripts/update_corpus.py <work-corpus>          --questions <questions> --prose-converter convert_manual
 ```
 
-The dry run planned what it should: `tmax_rules` and the two `tshell_ref` as
-references (`--shape reference`), the other seven as prose, every version read
-from the cover, every `doc_id` joining the edition already there. Conversion,
-enrichment, figures and OCR took several hours, not timed (the two `tshell_ref` editions,
-5,132 and 5,204 pages, were most of it). The run then **stopped at the strict
+The dry run planned what it should: the 433-page rules reference and the two
+command-reference editions as references (`--shape reference`), the other seven
+as prose, every version read from the cover, every `doc_id` joining the edition
+already there. Conversion, enrichment, figures and OCR took several hours, not
+timed (the two command-reference editions, 5,132 and 5,204 pages, were most of
+it). The run then **stopped at the strict
 check, before touching the index**: one FAIL (below). The remaining steps of
 the plan were run by hand, with the commands the plan printed:
-`build_index.py` per collection, `build_search_db.py --out idx\p2-editions.sqlite3`,
+`build_index.py` per collection, `build_search_db.py --out <scratch index>`,
 `mcp_smoke_test.py` (all checks pass), `eval_search.py`. The work copy's own
 index was therefore not swapped.
 
@@ -899,39 +905,39 @@ index was therefore not swapped.
 
 | edition | version (cover) | PDF pages | chunks | median chars | under 200 | pages | figures (tied) | content | owned / named | `<mark>` page labels in chunks | `--strict` |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| dcug-t-2022-03 | T-2022.03 | 850 | 274 | 6,774 | 20 | 100% | 226 (100%) | 97% | - | 0 | ok: ok |
-| tmax-rules-t-2022-03 | T-2022.03 | 433 | 449 | 1,562 | 0 | 100% | 71 (34%) | 98% | 95% / 100% | 0 | ok: ok |
-| tmax-ug-t-2022-03 | T-2022.03 | 1571 | 430 | 7,719 | 2 | 100% | 489 (92%) | 97% | - | 0 | ok: ok |
-| atpg-gd-2022-4 | 2022.4 | 820 | 262 | 6,737 | 0 | 100% | 310 (100%) | 97% | - | 249 | ok: ok |
-| edt-gd-2022-4 | 2022.4 | 394 | 119 | 6,617 | 0 | 100% | 99 (100%) | 96% | - | 116 | ok: ok |
-| tshell-mbist-user-2022-4 | 2022.4 | 892 | 252 | 7,166 | 0 | 100% | 115 (99%) | 97% | - | 248 | ok: ok |
-| tshell-mbist-user-2025-2 | 2025.2 | 844 | 259 | 6,959 | 0 | 100% | 120 (100%) | 100% | - | 1 | WARN: furniture x3 |
-| tshell-ref-2022-4 | 2022.4 | 5132 | 2115 | 5,039 | 0 | 100% | 413 (94%) | 97% | 90% / 99% | 1991 | FAIL: entity-contradicts-pages x3, entity-heading-mismatch x1 |
-| tshell-ref-2025-2 | 2025.2 | 5204 | 2227 | 4,489 | 1 | 100% | 491 (93%) | 100% | 93% / 90% | 1 | WARN: entity-heading-mismatch x4 |
-| tshell-user-2022-4 | 2022.4 | 928 | 302 | 6,306 | 0 | 100% | 303 (100%) | 97% | - | 281 | ok: ok |
+| 850-page prose guide | T-2022.03 | 850 | 274 | 6,774 | 20 | 100% | 226 (100%) | 97% | - | 0 | ok: ok |
+| 433-page rules reference | T-2022.03 | 433 | 449 | 1,562 | 0 | 100% | 71 (34%) | 98% | 95% / 100% | 0 | ok: ok |
+| 1,571-page prose guide | T-2022.03 | 1571 | 430 | 7,719 | 2 | 100% | 489 (92%) | 97% | - | 0 | ok: ok |
+| 820-page guide | 2022.4 | 820 | 262 | 6,737 | 0 | 100% | 310 (100%) | 97% | - | 249 | ok: ok |
+| 394-page guide | 2022.4 | 394 | 119 | 6,617 | 0 | 100% | 99 (100%) | 96% | - | 116 | ok: ok |
+| 892-page guide | 2022.4 | 892 | 252 | 7,166 | 0 | 100% | 115 (99%) | 97% | - | 248 | ok: ok |
+| 844-page guide | 2025.2 | 844 | 259 | 6,959 | 0 | 100% | 120 (100%) | 100% | - | 1 | WARN: furniture x3 |
+| 5,132-page reference | 2022.4 | 5132 | 2115 | 5,039 | 0 | 100% | 413 (94%) | 97% | 90% / 99% | 1991 | FAIL: entity-contradicts-pages x3, entity-heading-mismatch x1 |
+| 5,204-page reference | 2025.2 | 5204 | 2227 | 4,489 | 1 | 100% | 491 (93%) | 100% | 93% / 90% | 1 | WARN: entity-heading-mismatch x4 |
+| 928-page guide | 2022.4 | 928 | 302 | 6,306 | 0 | 100% | 303 (100%) | 97% | - | 281 | ok: ok |
 
 Pages are on every chunk of every edition (these went through `convert_manual.py`,
-which writes them). Content is the checker's sampled share. `tshell-ref-2025-2`
-and `tshell-ref-2022-4` have 93% and 90% of their chunks owned by an entry and
-99% and 90% of those name it (2026.2: 93% and 90%).
+which writes them). Content is the checker's sampled share. The 2025.2 and 2022.4
+editions of the command reference have 93% and 90% of their chunks owned by an
+entry and 99% and 90% of those name it (2026.2: 93% and 90%).
 
-**The FAIL: `tshell-ref-2022-4`.** Three chunks (1459 to 1461, pages 3516 to
-3526) are owned by "Procedure Rules (P Rules)", whose bookmark spans 3466 to
-3514. The next bookmark, "Core Mapping for ATPG and Scan Pattern Retargeting
-Rules (R Rules)" at 3514, was not found as an entry because the PDF's text layer
-writes its heading garbled ("Retar etin Rules R Rules", the `g`s dropped into an
-underline tag), so the text of R1 to R14 went to the entry before it. That is
+**The FAIL: the 2022.4 edition of the command reference.** Three chunks (1459
+to 1461, pages 3516 to 3526) are owned by "Alpha Rules (A Rules)", whose
+bookmark spans 3466 to 3514. The next bookmark, "Beta Mapping and Retargeting
+Rules (B Rules)" at 3514, was not found as an entry because the PDF's text layer
+writes its heading garbled ("Retar etin Rules B Rules", the `g`s dropped into an
+underline tag), so the text of B1 to B14 went to the entry before it. That is
 3 of 2,115 chunks; it is a converter limitation (a heading is matched by its
 text, not by its bookmark's page) and I did not change the converter. `update_corpus.py`
-will stop on this edition in production until it is fixed or the user accepts
-it. Not done: a fallback that takes the bookmark's page when the text does not
-match.
+will stop on this edition for the live corpus until it is fixed or the user
+accepts it. Not done: a fallback that takes the bookmark's page when the text
+does not match.
 
 **What the checker found and the converter did not do** (all in the edition
 named, none fixed here except the first):
 
 - *A bookmark title with a line separator (U+2028)* in 24 titles of
-  `tshell-ref-2025-2` and 20 of `tshell-mbist-user-2025-2`. Written into a
+  the 5,204-page reference and 20 of the 844-page guide (2025.2). Written into a
   breadcrumb it ended the first line of 2,167 chunks early for the checker
   (`breadcrumb-file-mismatch` and `furniture` on every one, and `named` inflated
   to 100% because the breadcrumb, which ends in the entry's name, stayed in the
@@ -939,26 +945,26 @@ named, none fixed here except the first):
   bookmark titles) with test 11f, which fails without it. The two work-copy
   editions were converted before the fix, and the converter was not run on them again.
   Their breadcrumbs, manifest `toc` titles and each chunk's first line were
-  rewritten in place with the same collapse (`dq-work\tools\fix2028.py`,
-  manifests before kept in `idx\pre2028\`); a reconversion would give the same
+  rewritten in place with the same collapse (a throwaway script, the manifests
+  before kept beside them); a reconversion would give the same
   strings, but that was not run.
 - *Page labels written as highlight tags.* `<mark>3516</mark>` is in 1,991 of
-  the 2,115 chunks of `tshell-ref-2022-4`, 249 of `atpg-gd-2022-4`, 116 of
-  `edt-gd-2022-4`, 248 and 281 of the 2022.4 MemoryBIST and Shell User's
-  manuals; 0 or 1 in the 2025.2 and 2026.2 editions. It is page furniture the
+  the 2,115 chunks of the 5,132-page reference (2022.4), 249 of the 820-page
+  guide's, 116 of the 394-page guide's, 248 and 281 of the 892- and 928-page
+  guides' (all 2022.4); 0 or 1 in the 2025.2 and 2026.2 editions. It is page furniture the
   furniture pass does not recognise (it is where the chunks named `mark-3516-mark`
   come from) and `check_corpus.py` does not flag it.
-- *Running footers made of words only.* `Command Dictionary (Sa-Set_l)
-  set_edt_options` is on its own line in 1,343 chunks of `tshell-ref-2025-2` and
-  1,262 of `2022.4`, 0 of `2026.2` (whose footer, "N-NNN Software Version
-  2026.2", has a number and was caught). It leaks the *next* command's name into
+- *Running footers made of words only.* `Command Reference (Sa-Set_l)
+  set_widget_options` is on its own line in 1,343 chunks of the 2025.2 edition of
+  the command reference and 1,262 of the 2022.4 edition, 0 of 2026.2 (whose
+  footer, "N-NNN Edition 2026.2", has a number and was caught). It leaks the *next* command's name into
   an entry whenever the next command starts on the same page.
 
 ### What fixing the garbled heading and the furniture did (2026-11-30)
 
 Two changes to the converters (`find_heading` in `convert_manual.py`; page
 labels and running headers in `enrich_chunks.py`), measured on copies in
-`H:\Playground\known-issues-scratch` (the corpus was only read). Both editions
+a scratch folder (the corpus was only read). Both editions
 were reconverted there with the final code, `convert_manual.py --shape
 reference --replace`, as their manifests record, run at the same time:
 7,740 s (2022.4) and 7,778 s (2025.2). Tools: pymupdf4llm 1.28.2 (the
@@ -971,82 +977,81 @@ editions above were converted with 1.28.0, and patched for U+2028 afterwards).
 | distinct entries owning a chunk | 1,250 | 1,250 | 1,295 | 1,296 |
 | chunks owned by an entry | 1,914 | 1,909 | 2,061 | 2,039 |
 | `<mark>NNNN</mark>` page-label lines | 5,107 | 0 | 0 | 0 |
-| "Command Dictionary (...) name" header lines | 2,985 | 0 | 3,092 | 0 |
+| "Command Reference (...) name" header lines | 2,985 | 0 | 3,092 | 0 |
 | `full.md` characters | 10,138,066 | 9,795,573 | 10,320,597 | 10,091,422 |
 
 The FAIL `entity-contradicts-pages x3` of 2022.4 is gone. Warnings: 2022.4 has
-`entity-heading-mismatch` x2 (was x1: `report_patterns`, a bold example line
-inside `set_pattern_filtering`, is now the heading of its chunk, the page
+`entity-heading-mismatch` x2 (was x1: `report_widgets`, a bold example line
+inside `set_widget_filtering`, is now the heading of its chunk, the page
 label that used to be it being gone; the owner is right). 2025.2 has
 `entity-heading-mismatch` x3 (was x4) and a new `entity-rarely-named`: 88% of
 its owned chunks name their entry, where the running headers, which carried the
 next command's name into the chunk, had held it at 90%.
 
-**What the rule took out.** It is not only "Command Dictionary": a bookmark's
+**What the rule took out.** It is not only "Command Reference": a bookmark's
 title followed by one changing word is the running header of every chapter that
 has one. Of the lines it removed from the per-entry comparison, besides
-"Command Dictionary (...) name" (1,389 and 1,345 in the two editions): 1,635
-"Configuration-Based Specification X", 423 "Design Rule Checking X", 88 "Data
-Models X", 68 "Parameter File Format and Keywords X", 14 "Instrument
-Connectivity Language (ICL) X", each with a different X on each page.
+"Command Reference (...) name" (1,389 and 1,345 in the two editions): 1,635
+"Setup Specification X", 423 "Rule Checking X", 88 "Data
+Models X", 68 "Parameter Files X", 14 "Network Description Language (NDL) X",
+each with a different X on each page.
 
 *`compare_versions` per entry, 2022.4 against 2025.2*: 1,213 entries in both,
 1,183 with differences (1,195 before). Lines only in 2022.4: 30,332 before,
-23,085 after (7,337 gone: 4,791 page labels, 1,389 "Command Dictionary"
-headers, 1,157 other headers or text that moved from the P rules entry to the
-R rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
-1,345 "Command Dictionary" headers, 1,498 other headers). Ten drawn at random
+23,085 after (7,337 gone: 4,791 page labels, 1,389 "Command Reference"
+headers, 1,157 other headers or text that moved from the A rules entry to the
+B rules entry). Lines only in 2025.2: 57,181 before, 54,344 after (2,843 gone:
+1,345 "Command Reference" headers, 1,498 other headers). Ten drawn at random
 from each side: 2022.4, six page labels (`**<mark>4956</mark>**` in
-`toresetport`, ...), two "Command Dictionary (S) set_module_matching_options"
-and two "Configuration-Based Specification LoadBoardInfo"; 2025.2, six
-"Command Dictionary (...)" headers, two "Design Rule Checking DFT_C12" and two
-"Configuration-Based Specification OCC". All furniture. What is left is real
+`towidgetport`, ...), two "Command Reference (S) set_widget_matching_options"
+and two "Setup Specification LoadWidgetInfo"; 2025.2, six
+"Command Reference (...)" headers, two "Rule Checking W_C12" and two
+"Setup Specification OCC". All furniture. What is left is real
 difference between the releases.
 
-The same on 121-page excerpts of the real PDFs (pages 1540 to 1660 of each
-edition, 3440 to 3560 of 2022.4 for the P and R rules), `main` against the
-branch: header lines 121 to 0 in both editions; the P and R rules excerpt
+The same on 121-page excerpts of the PDFs (pages 1540 to 1660 of each
+edition, 3440 to 3560 of 2022.4 for the A and B rules), `main` against the
+branch: header lines 121 to 0 in both editions; the A and B rules excerpt
 fails `--strict` with `main` (`entity-contradicts-pages` x3) and is clean with
 the branch.
 
-### The furniture changes against search, on the production copy (2026-12-01)
+### The furniture changes against search, on a copy of the live corpus (2026-12-01)
 
 The running-header rule works on every document, not only the two editions
-above, so it was run over the whole production copy (34 documents, 26,491
-chunks; `bakeoff-docling\corpus` copied twice into the scratch folder, nothing
-written to it). A: `main`'s `enrich_chunks.py`; B: the branch's; each run over
+above, so it was run over the whole corpus (34 documents, 26,491
+chunks; copied twice into a scratch folder, nothing written to the corpus).
+A: `main`'s `enrich_chunks.py`; B: the branch's; each run over
 every document, the rest of the code the same (both indexes built with the
-branch's `build_search_db.py`). `main`'s enrich is a no-op on `vcs` (the 446
-chunks come out byte for byte as they went in) but not on the others (it
+branch's `build_search_db.py`). `main`'s enrich is a no-op on the 2,429-page
+guide (the 446 chunks come out byte for byte as they went in) but not on the others (it
 changes 4,552 chunks of the copy), so A is the baseline, not the copy itself.
 
 Seven documents differ between A and B, 1,354 lines stripped in all:
 
 | document | chunks changed | lines stripped | kind (sample) |
 |---|---|---|---|
-| etassemblereference-2021-2 | 356 of 518 | 700 | `**<mark>354</mark>**`, "Cell Library File **Usage**" |
-| tessentmbist-useref-2025-2 | 136 of 549 | 219 | "Reference for Algorithm Wrapper Contents **MicroProgram**" |
-| tshell-ijtag-user-2022-4 (older edition) | 72 of 75 | 211 | `**<mark>191</mark>**` |
-| tessent-diagnosis-user-2025-2 | 70 of 396 | 93 | "Tessent Diagnosis Server add_analyzer" |
-| tshell-siliconinsight-2025-2 | 63 of 335 | 84 | "Custom Test Flows evaluate_instrument_callback" |
-| tsi-usage-ref-2025-2 | 28 of 231 | 28 | "Setting Up Tessent SiliconInsight ATE **ETA_PINMAP_FILE**" |
-| vcs | 12 of 446 | 19 | "Support for VHDL 2002, 2008 and 2019 24-62" |
+| 498-page guide | 356 of 518 | 700 | `**<mark>354</mark>**`, "Widget Library File **Usage**" |
+| 730-page guide | 136 of 549 | 219 | "Reference for Wrapper Contents **Program**" |
+| 216-page guide (older edition) | 72 of 75 | 211 | `**<mark>191</mark>**` |
+| 586-page guide | 70 of 396 | 93 | "Widget Server add_widget_analyzer" |
+| 448-page guide | 63 of 335 | 84 | "Custom Flows evaluate_widget_callback" |
+| 326-page guide | 28 of 231 | 28 | "Setting Up Widget Tester **WIDGET_PINMAP_FILE**" |
+| 2,429-page guide | 12 of 446 | 19 | "Support for Gadget Language 2002, 2008 and 2019 24-62" |
 
 Every sample of five per document (35 lines) is a page header or a page label.
-`vcs`'s are "chapter title, page label" footers (the rule reads the label as
-the changing last word).
+The 2,429-page guide's are "chapter title, page label" footers (the rule reads
+the label as the changing last word).
 
-`eval_search.py` on `H:\Playground\eval\questions.jsonl` (146 questions),
-A against B:
+`eval_search.py` on the 146-question set, A against B:
 
 | | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
 |---|---|---|---|---|---|
 | A (`main`) | 73% | 90% | 93% | 94% | 0.817 |
 | B (branch) | 74% | 89% | 93% | 94% | 0.820 |
 
-Two questions moved, one rank each: f02 (the SynchronizerCell, in
-`etassemblereference-2021-2`) 2 to 1; q05 (the physical package pin, answered in
-`bsdxg-q-2019-12`, which the change did not touch) 3 to 4, which is the shift in
+Two questions moved, one rank each: f02 (a cell type, in the 498-page guide)
+2 to 1; q05 (the physical package pin, answered in the 227-page guide, which the
+change did not touch) 3 to 4, which is the shift in
 the collection's statistics and the one hit@3 lost. No hit@5 was lost. The
 acceptance rule was no hit@5 loss and at most two one-rank moves either way.
 
@@ -1076,9 +1081,10 @@ query for `document` + `version`.
 
 20 new questions (`questions-versions-p2.jsonl`, v01 to v20), two per edition,
 each asked with `document` and `version` of the older edition and answered by a
-quote from a passage read in that edition: `dcug` and `tmax-rules` and `tmax-ug`
-T-2022.03, `atpg-gd`, `edt-gd` and `tshell-user` 2022.4, `tshell-mbist-user`
-2022.4 and 2025.2, `tshell-ref` 2022.4 and 2025.2. With the 8 IJTAG ones:
+quote from a passage read in that edition: the 850-, 433- and 1,571-page
+editions of T-2022.03, the 820-, 394- and 928-page editions of 2022.4, the
+892- and 844-page guide at 2022.4 and 2025.2, and the command reference at
+2022.4 and 2025.2. With the 8 for the guide with three editions:
 
 | | n | hit@1 | hit@3 | hit@5 | MRR |
 |---|---|---|---|---|---|
@@ -1086,8 +1092,8 @@ T-2022.03, `atpg-gd`, `edt-gd` and `tshell-user` 2022.4, `tshell-mbist-user`
 | all 28 version questions | 28 | 93% | 96% | 96% | 0.951 |
 | all 166 | 166 | 74% | 89% | 92% | 0.820 |
 
-18 of 20 rank first. v19 ("Which command adds scan or non-scan clocks to the
-clock list?", `tshell-ref` 2025.2) ranks 8: the question names no command, and
+18 of 20 rank first. v19 ("Which command adds widget or non-widget clocks to the
+clock list?", the command reference at 2025.2) ranks 8: the question names no command, and
 a reference of 2,227 entries has many that add things. As before a scoped
 search tests the scoping more than the ranking.
 
@@ -1095,46 +1101,47 @@ search tests the scoping more than the ranking.
 
 Called in-process through `mcp_server.tool_compare_versions` on the index above.
 
-*Listing, `tshell-ref` 2025.2 against 2026.2:* 1,319 entries against 1,295;
+*Listing, the command reference at 2025.2 against 2026.2:* 1,319 entries against 1,295;
 25 added, 1 removed, 1,294 in both. The 25 added are plausibly new in 2026.2
-(HB-IJTAG, IEEE 2929 and pseudo-IJTAG commands and rules, a few variables);
-two are not commands but section titles ("HB-IJTAG Rules", "Ports with
-Unconstrained Array Types in the Root Design Entity of a Child Block") and one
-removed entry is `tessent -siliconinsight`. I did not check each against a
+(commands and rules for a new test-access feature, a few variables);
+two are not commands but section titles ("Widget Rules", "Ports with
+Unconstrained Array Types in the Root Entity of a Child Block") and one
+removed entry is `widget -shell`. I did not check each against a
 release note, and the tool does not claim to be one.
 
-*Five entries compared with `name`* (`add_clocks`, `report_clocks`,
-`set_system_mode`, `add_scan_chains`, `set_edt_options`, chosen before looking at
-their diffs). Before the fix below, `set_system_mode` showed 7 lines only in
-2025.2 and 7 only in 2026.2. One is a real change ("See the User's Manual" became
-"Refer to"). The other six were a heading written `####` in one edition and
+*Five entries compared with `name`* (`add_widget_clocks`, `report_widget_clocks`,
+`set_widget_mode`, `add_widget_chains`, `set_widget_options`, chosen before
+looking at their diffs). Before the fix below, `set_widget_mode` showed 7 lines
+only in 2025.2 and 7 only in 2026.2. One is a real change ("See the User's
+Guide" became "Refer to"). The other six were a heading written `####` in one edition and
 `######` in the other, three list items written `- setup` and `###### • setup`,
 and the page footers. Since lines are keyed, not positioned, nothing was
 invented: every difference is a line that is different in the stored text.
 What is wrong is that the stored text differs where the manual does not.
 
 *Fixed, with a test:* a heading level and a list marker are not compared in
-prose (`diff_key`; test 25f fails without it). `set_system_mode` falls to 3 and
-3 lines, `report_clocks` 30 and 29 to 24 and 23, `add_scan_chains` 10 and 11 to
-7 and 8, `set_edt_options` 67 and 63 to 42 and 38, `add_clocks` 58 and 81 to 48
-and 71.
+prose (`diff_key`; test 25f fails without it). `set_widget_mode` falls to 3 and
+3 lines, `report_widget_clocks` 30 and 29 to 24 and 23, `add_widget_chains` 10
+and 11 to 7 and 8, `set_widget_options` 67 and 63 to 42 and 38,
+`add_widget_clocks` 58 and 81 to 48 and 71.
 
 *Not fixed, reported:* what remains is mostly conversion differences between
-the two editions, not edits to the manual: the `Command Dictionary (...)` footer
-lines of 2025.2 (above), a bare repeat of the command name in 2026.2's `set_system_mode`,
+the two editions, not edits to the manual: the `Command Reference (...)` footer
+lines of 2025.2 (above), a bare repeat of the command name in 2026.2's `set_widget_mode`,
 and the same sentence split differently across lines. So the comparison of
-`tshell-ref` 2022.4 and 2025.2 against 2026.2 lists several lines per entry that
+the command reference at 2022.4 and 2025.2 against 2026.2 lists several lines per entry that
 a reader would not call changes until the furniture of all three editions is
 treated the same way. This is a design question (a furniture pass before
 comparison, or one pass in the converter); I stopped.
 
-*Prose, `tmax-ug` and `dcug` V-2023.12 (the old chunking) against T-2022.03 (the
-new):* 1,920 headings against 1,846, 98 added and 24 removed (`tmax-ug`);
-998 against 967, 45 added and 14 removed (`dcug`). **Differing chunk boundaries
+*Prose, a 1,571-page and an 850-page guide at V-2023.12 (the old chunking) against
+T-2022.03 (the new):* 1,920 headings against 1,846, 98 added and 24 removed (the
+1,571-page guide); 998 against 967, 45 added and 14 removed (the 850-page one).
+**Differing chunk boundaries
 produce no false differences**, because for prose the listing is built from the
 PDFs' bookmark outlines, not from the chunks: of the 98 added and 24 removed,
 none is a title in the other edition's outline. The chunk headings, which do
-differ much more (`tmax-ug`: 252 of 406 headings of the new edition are not
+differ much more (the 1,571-page guide: 252 of 406 headings of the new edition are not
 headings of the old), are not used. The limit is the one `references/editions.md`
 already states: prose compares headings only, never text, and I did not have a
 way to check whether the 98 additions are all real; none of the 98 was read against the PDFs.
@@ -1144,69 +1151,68 @@ way to check whether the 98 additions are all real; none of the 98 was read agai
 The question: can `convert_docling.py` alone take over the prose path
 (`convert_manual.py --shape prose`, then `enrich_chunks.py`) under the rule a
 new converter is held to, `check_corpus.py --strict` passes and search does not
-regress? Five prose manuals, 2,274 pages: `edt-gd-2025-2` (348), `tshell-ijtag-user-2026-2`
-(286), `tessent-diagnosis-user-2025-2` (586), `dcug-v-2023-12` (896),
-`smsug-y-2026-03-sp2` (158). `pick_extractor.py` calls all five prose. Prose
+regress? Five prose manuals, 2,274 pages: guides of 348, 286, 586, 896 and 158
+pages (called below by their page counts). `pick_extractor.py` calls all five prose. Prose
 only: Docling's headings managed 16 to 62% entity attribution on references
 (`references/extractor-benchmark.md`), so no reference manual was converted.
-Everything ran in a scratch copy of the two production collections
+Everything ran in a scratch copy of the two live collections
 (copied whole: 31,951 and 29,315 files, byte counts equal to the source);
-production was only read. An index built from the copy scores like
-production's on the 146 questions, with 0 rank changes, so the copy is
+the live corpus was only read. An index built from the copy scores like
+the live index on the 146 questions, with 0 rank changes, so the copy is
 faithful. Each arm reconverted the five current editions in its own copy of
-that, with the title, slug, version and `doc_id` of production's manifest, and
+that, with the title, slug, version and `doc_id` of the live manifest, and
 `extract_figures.py` and `ocr_figures.py` after. Questions on these manuals:
 19 whose answer names a file (remapped to the new chunks by
 `remap_answers.py`, all 19 1:1 for the `convert_manual.py` arm) and 9 that quote
 the text; the quote answers that no longer match the new text were dropped in
 the Docling arms (5 in each), as `eval_search.py` refuses them.
 
-Production's five conversions have no page numbers, so production as it is cannot
+The live corpus's five conversions have no page numbers, so it as it is cannot
 pass `--strict` (WARN `no-pages` on all five, plus `furniture` on 142 chunks of
-the IJTAG manual): the like-for-like arm is C, the current prose path run fresh.
+the 286-page guide): the like-for-like arm is C, the current prose path run fresh.
 
 | arm | `--strict` ok (of 5) | chunks | hit@1 | hit@3 | hit@5 | MRR |
 |---|---|---|---|---|---|---|
-| production as it is | 0 (WARN on all five) | 1,443 | 74% (108) | 90% (131) | 93% (136) | 0.820 |
+| live conversions as they are | 0 (WARN on all five) | 1,443 | 74% (108) | 90% (131) | 93% (136) | 0.820 |
 | C: `convert_manual.py --shape prose` + `enrich_chunks.py` | 5 | 712 | 75% (110) | 90% (131) | 93% (136) | 0.825 |
 | A: `convert_docling.py`, default `--max-chars` (9,000) | 2 | 461 | 73% (107) | 88% (129) | 92% (134) | 0.813 |
-| B: `convert_docling.py`, `--max-chars` set per manual to production's median chunk size | 2 | 2,004 | 69% (99) | 85% (122) | 90% (130) | 0.777 |
+| B: `convert_docling.py`, `--max-chars` set per manual to the live median chunk size | 2 | 2,004 | 69% (99) | 85% (122) | 90% (130) | 0.777 |
 
 146 questions, the whole index each time (34 documents). B is scored on 144:
 `remap_answers.py` could not place 9 of its file answers (the old section is cut
 across three or more small ones), they were dropped rather than guessed, and
-f08 and f17 were left with no answer; on those 144 production scores 74 / 90 /
-93, MRR 0.818. Against production C
+f08 and f17 were left with no answer; on those 144 the live index scores 74 / 90 /
+93, MRR 0.818. Against the live index C
 moves two questions (f01 2 to 1, f09 from a miss to 7), both in
-`edt-gd-2025-2`.
+the 348-page guide.
 
-`--strict` in A and B. `tshell-ijtag-user-2026-2` and `dcug-v-2023-12` pass.
-`edt-gd-2025-2` and `tessent-diagnosis-user-2025-2` warn `breadcrumb-file-mismatch`
-and `furniture`: Tessent's bookmark titles hold a U+2028 line separator (the
+`--strict` in A and B. The 286-page and 896-page guides pass.
+The 348-page and 586-page guides warn `breadcrumb-file-mismatch`
+and `furniture`: that vendor's bookmark titles hold a U+2028 line separator (the
 defect of test 11f), `convert_docling.py` wrote it into the breadcrumb, and the
 count of chunks with it equals the count of findings exactly (A 56 and 87; B 645
 and 452). `outline()` in `_common.py` now collapses it for both converters. With it,
 `convert_docling.py` at its default size reconverted both manuals (219 s and
 344 s) and `check_corpus.py --strict` exits 0: both ok, 0 warnings, breadcrumbs
 100%, no U+2028 in either document. That run did not extract figures.
-`smsug-y-2026-03-sp2` warns `content-gap` (A 1, B 4): Docling does not write the
+The 158-page guide warns `content-gap` (A 1, B 4): Docling does not write the
 text drawn inside a figure (the labels in its Figure 16) or the running header
 and footer, which the sampled pages' words count against it.
 
-**The noise floor.** q113, a memory-BIST question in a manual no arm converted,
+**The noise floor.** q113, a question in a manual no arm converted,
 went from rank 3 to 2 in A and in B, with nothing in its documents changed:
 adding or resizing chunks of five manuals shifts BM25 statistics for the whole
 index (the ten older editions did the same, 8 of 146 questions moved). In C it
 did not move. One or two rank changes are not evidence about a converter. On the
 17 questions on the five manuals that every arm could score, hit@1 is 71% for
-production, 71% for A, 35% for B and 76% for C (MRR 0.794, 0.773, 0.492, 0.832);
+the live conversions, 71% for A, 35% for B and 76% for C (MRR 0.794, 0.773, 0.492, 0.832);
 17 questions are few, and B's drop is as much chunk size as converter, since a
 question's answer was written as a phrase from a small section and B cuts the
-text at production's size where A cuts it far coarser.
+text at the live size where A cuts it far coarser.
 
 **Text fidelity.** Counts over the five manuals, from the section files:
 
-| | production | C | A (B has the same counts) |
+| | live | C | A (B has the same counts) |
 |---|---|---|---|
 | pipe-table rows | 5,176 | 5,176 | 48 |
 | inline `code` spans | 7,486 | 7,486 | 10 |
@@ -1214,9 +1220,9 @@ text at production's size where A cuts it far coarser.
 | characters | 4,134,325 | 4,046,085 | 3,893,315 |
 | `<!-- formula-not-decoded -->` | 0 | 0 | 7 |
 
-C is 2.1% under production, which is mostly the page footer lines
-`enrich_chunks.py` removes ("3-49 Software Version 2026.2": 3 lines left in the
-IJTAG manual, 262 in production). A is 5.8% under (B has more chunks, so more
+C is 2.1% under the live conversions, which is mostly the page footer lines
+`enrich_chunks.py` removes ("3-49 Edition 2026.2": 3 lines left in the
+286-page guide, 262 in the live one). A is 5.8% under (B has more chunks, so more
 breadcrumb lines, and a count of its own): a table becomes `parameter,
 Description = ...` sentences with the grid gone, a listing of several lines
 becomes one line, and commands and parameters lose their backticks. Every
@@ -1226,14 +1232,14 @@ separated.
 
 **Breadcrumbs.** The failure the Docling fix addressed (a later chunk taking
 the title as its own heading) does not occur: 0 of 456 later chunks in A and 0 of
-1,999 in B have the title as their heading (production 3 of 1,438; C 0 of 707).
+1,999 in B have the title as their heading (live 3 of 1,438; C 0 of 707).
 The share of chunks `convert_docling.py` marks `anchored` rather than `page` is
 5 to 16% per manual in A and 20 to 45% in B, so it depends on chunk size and is
 not a constant of the converter. Chunks with an ancestor beyond the title: C
-57, 44, 72, 57 and 32% against production's 50, 40, 77, 64 and 71%, a thinner
-breadcrumb on `smsug-y-2026-03-sp2` (the Docling arms give 41% and 71%); whether
+57, 44, 72, 57 and 32% against the live 50, 40, 77, 64 and 71%, a thinner
+breadcrumb on the 158-page guide (the Docling arms give 41% and 71%); whether
 the ancestors are right beyond the checker's TOC test was not compared.
-Figures with no section: production 54 of 627, A 2, B 12, C 1.
+Figures with no section: live 54 of 627, A 2, B 12, C 1.
 
 **Time**, one manual at a time with nothing else heavy running. Docling:
 2,405 s for the five (1.06 s a page) at the default size, 2,339 s at the matched
@@ -1244,18 +1250,17 @@ and 1,023 s in the two Docling arms.
 
 **Caveats.** Five manuals and the 19 questions on them (28 with the quote-form
 ones): one question is 0.7 points of hit@1 on the whole 146 and 6 on the 17 scorable
-in every arm, so the whole-corpus differences between production, C and A are one to
+in every arm, so the whole-corpus differences between the live index, C and A are one to
 three questions. No reference manual was converted. No answer-quality run
 (`eval_answers.py`) was made, so nothing here says which text an agent answers
 better from. The Docling arms never ran with the U+2028 fix: it was made after
 the measurement, and only a strict check of two manuals was run with it (above);
-Docling with the fix was not scored on search. C's chunks are not at production's size either (medians 5.9 to
+Docling with the fix was not scored on search. C's chunks are not at the live size either (medians 5.9 to
 7.1 KB against 1.1 to 6.2 KB), so a hit-rate difference between C and
-production is not a chunk-size-free one. The raw outputs (the four copies, the
+the live conversions is not a chunk-size-free one. The raw outputs (the four copies, the
 indexes, every `eval_search.py` and `check_corpus.py` result, the
-scripts that drove it) are on the user's machine under
-`H:\Playground\bakeoff-docling\`, outside the repo, and are not committed;
-its `REPORT.md` has every table above and more.
+scripts that drove it) were kept outside the repo and are not committed;
+the report written with them has every table above and more.
 
 ## Full rebuild (2026-12-01)
 

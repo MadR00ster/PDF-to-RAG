@@ -13,8 +13,8 @@ whether it is the edition search answers from -- the newest of its doc_id
 unless current_versions.json pins another (see editions.py).
 
 Usage:
-  python scripts/build_index.py "Synopsys Manual"
-  python scripts/build_index.py "Tessent Manual"
+  python scripts/build_index.py "Collection A"
+  python scripts/build_index.py "Collection B"
   python scripts/build_index.py "D:/Manuals"        every collection under a corpus root
 
 Given a corpus root, each collection that has no problems is written and each
@@ -117,9 +117,9 @@ def load_vendor_label(vendor_dir: Path) -> str:
 
 def write_index_json(docs_dir: Path, manuals: list[dict], superseded: list[dict]) -> None:
     data = {"manuals": manuals, "skipped_older_versions": superseded}
-    # ensure_ascii=True and no trailing newline. Matches Tessent's existing
-    # index.json byte-for-byte; Synopsys's currently stores those same
-    # characters literally, so it gets one cosmetic rewrite to escapes on
+    # ensure_ascii=True and no trailing newline. Matches one existing
+    # collection's index.json byte-for-byte; another's stored those same
+    # characters literally, so it got one cosmetic rewrite to escapes on
     # first regeneration (identical data -- json.load returns the same
     # strings either way). Escapes are the safer default here because this
     # machine's Python defaults to a non-UTF-8 locale (cp950), where a

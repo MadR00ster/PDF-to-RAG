@@ -42,8 +42,8 @@ rewritten. A document that already has pages on some or all chunks is left
 alone: it was converted with them. `--redo` places again one this script gave
 pages, and the backup keeps the manifest as it was before the first run.
 
-  python scripts/backfill_pages.py "Tessent Manual" --dry-run
-  python scripts/backfill_pages.py "Tessent Manual" --only atpg-gd-2025-2
+  python scripts/backfill_pages.py "Collection A" --dry-run
+  python scripts/backfill_pages.py "Collection A" --only guide-2025-2
   python scripts/backfill_pages.py <corpus root>
 
 Then re-run extract_figures.py and ocr_figures.py for the documents it changed:

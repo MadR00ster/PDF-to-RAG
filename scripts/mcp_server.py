@@ -126,7 +126,7 @@ RULE_ID_RE = re.compile(r"^(?:(?:drc\s+)?rule\s+)?([a-z]{1,3}\d{1,4})$")
 LOG_ENTRY_CHARS = 2_500
 LOG_MAX_ENTRIES = 25
 # How a log names what went wrong. A message code is printed as is
-# ("Error: ... (CMD-082)"); a design rule by its id after "Rule"
+# ("Error: ... (GDT-082)"); a design rule by its id after "Rule"
 # ("Warning: Rule S29 (...) was violated 32 times", "Clock Rule C2: ...").
 LOG_CODE_RE = re.compile(r"(?<![\w-])(" + MESSAGE_CODE_RE.pattern + r")(?![\w-])")
 LOG_RULE_RE = re.compile(r"\b(?:DRC\s+)?[Rr]ule\s+([A-Z]{1,3}\d{1,4})\b")
@@ -137,7 +137,7 @@ SEVERITY_ORDER = {"fatal": 0, "error": 1, "warning": 2, "information": 3, None: 
 def query_tokens(query: str) -> list[tuple[str, bool]]:
     """The query's words as typed, lowercased, without the punctuation
     around them, each with whether it names an identifier: it holds `_`,
-    starts with `-`, is a message code (ADES-002), or is in backticks.
+    starts with `-`, is a message code (WDG-002), or is in backticks.
     A plain word is not one: `set` in "how do I set the clock" is English,
     even where a command is called set."""
     out = []
@@ -548,11 +548,11 @@ CORPUS: Corpus
 def to_match_terms(query: str) -> list[str]:
     """Turn a natural query into safe FTS5 MATCH terms, one per word or phrase.
 
-    Queries are full of identifiers like `set_scan_configuration`, `-chain_count`
-    and `tessent -shell`, none of which survive being handed to FTS5 raw: `_` and
+    Queries are full of identifiers like `set_widget_configuration`, `-widget_count`
+    and `widget -shell`, none of which survive being handed to FTS5 raw: `_` and
     `-` are token separators, and stray quotes or parens are syntax errors. Each
     term is rewritten into an explicitly quoted phrase, so
-    `set_scan_configuration` becomes "set scan configuration" -- matching both
+    `set_widget_configuration` becomes "set widget configuration" -- matching both
     the literal identifier and prose that spells it out, with BM25 preferring
     the denser hit. Explicit "quoted phrases" and trailing `*` are honoured.
 
@@ -828,7 +828,7 @@ def rank_adjust(row: sqlite3.Row, query: str, holding: frozenset[int] = frozense
 
     An entity is boosted when the query is the entity, or names it: an
     identifier-shaped word of the query equals it, or, for an entity of
-    several words ("tessent -shell"), they appear in a row in the query."""
+    several words ("widget -shell"), they appear in a row in the query."""
     score = row["score"]
     words = [w.lower() for w in WORD_RE.findall(query)]
     if not words:
@@ -844,7 +844,7 @@ def rank_adjust(row: sqlite3.Row, query: str, holding: frozenset[int] = frozense
                 for n in (2, 3, 4) for i in range(len(tokens) - n + 1)}
         if (entity == joined or entity.replace("_", " ") == spaced   # the query is the entity
                 or entity in named                                   # the query names it
-                or (" " in entity and entity in runs)):               # "tessent -shell" mid-question
+                or (" " in entity and entity in runs)):               # "widget -shell" mid-question
             score -= 6.0
 
     heading = (row["heading"] or "").lower()
@@ -1278,7 +1278,7 @@ def entry_text(chunks: list[sqlite3.Row], budget: int, rest: str | None = None) 
 def tool_lookup_entity(args: dict) -> str:
     name = (args.get("name") or "").strip().strip("`")
     if not name:
-        raise ValueError("`name` is required, e.g. 'set_scan_configuration'.")
+        raise ValueError("`name` is required, e.g. 'set_widget_configuration'.")
     collection = normalize_collection(args.get("collection"))
     version_needs_document(args)
     document = None
@@ -1367,7 +1367,7 @@ def tool_explain_log(args: dict) -> str:
 
     items = scan_log(text)
     if not items:
-        return ("No message codes (like `CMD-082`) or DRC rules (like `Rule C1`) in this text. "
+        return ("No message codes (like `GDT-082`) or DRC rules (like `Rule C1`) in this text. "
                 "To look up a message by its words, use search_docs.")
 
     out, missing, unquoted = [], [], []
@@ -2511,7 +2511,7 @@ def build_tools() -> list[dict]:
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "name": {"type": "string", "description": "Exact entry name, e.g. 'set_scan_configuration', 'CMD-082', or a DRC rule as 'C1' or 'Rule C1'."},
+                    "name": {"type": "string", "description": "Exact entry name, e.g. 'set_widget_configuration', 'GDT-082', or a DRC rule as 'C1' or 'Rule C1'."},
                     "collection": coll_schema,
                     "document": doc_schema,
                     "version": version_schema,
@@ -2523,7 +2523,7 @@ def build_tools() -> list[dict]:
             "name": "explain_log",
             "description": (
                 "Explain a tool's log or transcript in one call: finds every message code "
-                "(e.g. CMD-082) and DRC rule (e.g. 'Rule C1') in the pasted text, counts them, "
+                "(e.g. GDT-082) and DRC rule (e.g. 'Rule C1') in the pasted text, counts them, "
                 "puts errors first, and returns each one's reference entry -- what it means and "
                 "what to do next -- with document and page. Use it instead of one lookup_entity "
                 "per code when the user pastes log output. Codes no manual here documents are "
@@ -2608,7 +2608,7 @@ def build_tools() -> list[dict]:
                     "document": doc_schema,
                     "from_version": {"type": "string", "description": "The earlier release (default: the edition just before `to_version`)."},
                     "to_version": {"type": "string", "description": "The later release (default: the manual's current edition)."},
-                    "name": {"type": "string", "description": "Compare this one entry's text, e.g. 'set_scan_configuration'."},
+                    "name": {"type": "string", "description": "Compare this one entry's text, e.g. 'set_widget_configuration'."},
                     "collection": coll_schema,
                 },
                 "required": ["document"],

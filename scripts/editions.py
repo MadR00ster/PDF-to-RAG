@@ -137,7 +137,7 @@ def find_source_pdf(collection: Path, name: str | None) -> Path | None:
 
 def pdfs_in(folder: Path) -> list[Path]:
     """The PDFs directly in a folder, whatever the case of their suffix. A
-    glob for *.pdf does not see PTUG.PDF on a case-sensitive filesystem, and
+    glob for *.pdf does not see GUIDE.PDF on a case-sensitive filesystem, and
     a filed PDF that is not seen is a name that looks free to take."""
     if not folder.is_dir():
         return []
@@ -675,7 +675,7 @@ def same_file(pdf: Path, others: list[Path]) -> Path | None:
 
 
 def versioned_name(name: str, version: str) -> str:
-    """`ptug.pdf` at Y-2027.03 as `ptug_Y-2027.03.pdf`."""
+    """`guide.pdf` at Y-2027.03 as `guide_Y-2027.03.pdf`."""
     path = Path(name)
     return f"{path.stem}_{re.sub(r'[^0-9A-Za-z.-]+', '-', version).strip('-')}{path.suffix}"
 

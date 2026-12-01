@@ -1,7 +1,7 @@
 # Failure modes, with measurements
 
-Everything here was observed on a real corpus: 24 EDA vendor manuals (Synopsys
-+ Siemens Tessent), 14,860 chunks, converted with `pymupdf4llm`. Numbers are
+Everything here was observed on a real corpus: 24 technical manuals from two
+vendors, 14,860 chunks, converted with `pymupdf4llm`. Numbers are
 included because they change how seriously to take each item.
 
 **Read §2 first.** Items 1, 2, 3 and 4 all descend from the same root cause —
@@ -57,7 +57,7 @@ signal that anything went wrong.
 
 `pymupdf4llm` infers heading levels from font size. That produces:
 
-- Procedure steps promoted to chapters — `Design Compiler® User Guide ›
+- Procedure steps promoted to chapters — `Widget Studio® User Guide ›
   Specify the libraries` (a numbered step, not a section).
 - The document's own running footer becoming a heading, so the document title
   appears as its own ancestor.
@@ -85,8 +85,8 @@ without re-extracting PDFs:
 
 The third is the trap. When an entity's name doesn't survive chunking, its
 chunks inherit the *previous* entity silently. Verified: content documenting
-`tessent -shell` (TOC page 80) was labeled `tessent -diagserver` (page 77),
-because the `tessent -shell` anchor line never appeared as a standalone line.
+`widget -shell` (TOC page 80) was labeled `widget -diagserver` (page 77),
+because the `widget -shell` anchor line never appeared as a standalone line.
 
 A monotonicity check against TOC page order showed 10.9% of owner switches
 going *backwards*, i.e. false anchors from cross-references. Monotonicity
@@ -107,15 +107,15 @@ Even with correct page→entity mapping, labeling chunks after chunking is
 insufficient. The splitter accumulates text up to its size limit and merges
 several entries into one chunk. Measured after a first rebuild:
 
-- `syn2`: 1,853 chunks for 1,334 commands — **72% straddled a boundary**
-- `tshell-ref`: **26.7%** straddled
+- the 3,202-page reference: 1,853 chunks for 1,334 commands — **72% straddled a boundary**
+- the 6,414-page reference: **26.7%** straddled
 
 Fix: split `full.md` into one region per entity *before* chunking, using each
 entity's TOC page, refined to the exact line naming it (two entries can share a
-page). Result: `tshell-ref` straddle fell to 0.6%, and `syn2` to zero actual
+page). Result: the 6,414-page reference's straddle fell to 0.6%, and the 3,202-page one's to zero actual
 text leaks across all 1,334 boundary pairs.
 
-Note the metric subtlety: `syn2` still *reported* 1,334 straddles afterwards,
+Note the metric subtlety: the 3,202-page reference still *reported* 1,334 straddles afterwards,
 because an entry ends mid-page and the next begins on that same page, so page
 ranges touch. Checking the chunk text directly showed zero leaks. Measure text
 overlap, not page overlap.
@@ -124,7 +124,7 @@ overlap, not page overlap.
 
 First attempt classified any line repeated ≥ N times as furniture. It flagged:
 
-- `insert_dft`, `create_test_protocol` — **real command names**
+- `insert_widgets`, `create_widget_protocol` — **real command names**
 - `"The following syntax specifies this property:"` (244×)
 - `"where valid values are as follows:"` (175×)
 - `"Note the following:"` (127×)
@@ -184,7 +184,7 @@ For calibration, the original hand-built corpus had 8 chunks over 9 KB out of
 - A later pass overwrote metadata that an earlier, better-informed pass had
   written. `enrich_chunks.py` refreshes the breadcrumb line in place, so once
   it gained a title-only fallback for flat documents it would have replaced
-  `Synthesis Tool Commands › set_scan_configuration` -- written by
+  `Widget Tool Commands › set_widget_configuration` -- written by
   `rebuild_reference.py` from the PDF's own page map -- with the bare document
   title, destroying the entity attribution that makes command lookup
   trustworthy. 6,316 chunks across two reference manuals were exposed. A pass

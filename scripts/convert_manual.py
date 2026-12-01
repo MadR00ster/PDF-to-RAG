@@ -7,9 +7,9 @@ Convert a vendor PDF manual into this repo's RAG doc format:
   docs/<slug>/sections/NNNN-heading-slug.md
 
 Usage:
-  python scripts/convert_manual.py "Tessent Manual/new_docs/newmanual.pdf" --title "Tessent Foo User's Manual"
-  python scripts/convert_manual.py "Synopsys Manual/new_docs/dcug_V-2024.06.pdf" \
-      --title "Design Compiler(R) User Guide" --slug dcug-v-2024-06
+  python scripts/convert_manual.py "Collection A/new_docs/newmanual.pdf" --title "Widget Foo User's Manual"
+  python scripts/convert_manual.py "Collection B/new_docs/guide_V-2024.06.pdf" \
+      --title "Widget Studio(R) User Guide" --slug guide-v-2024-06
 
 A PDF in <collection>/new_docs/ is moved to <collection>/source/ once its
 conversion has been written. The release it documents is read from its first
@@ -17,7 +17,7 @@ pages into the manifest's `version`, and `doc_id` names the manual it is an
 edition of -- see editions.py. The slug defaults to the filename, with that
 release on the end.
 
-For command-dictionary-style manuals (syn2, tshell-ref, ...) where individual
+For command-dictionary-style manuals where individual
 commands are marked with a bold name and no real heading, add --dictionary.
 
 A command reference (one entry per command) is converted differently: the text
@@ -27,7 +27,7 @@ bookmark outline, as pick_extractor.py does, and a document that is part of each
 is refused. `rebuild_reference.py` runs the same reference conversion.
 
 After converting, refresh the collection's docs/index.json + docs/README.md:
-  python scripts/build_index.py "Tessent Manual"
+  python scripts/build_index.py "Collection A"
 
 Requires: pymupdf4llm (pulls in pymupdf). See scripts/requirements.txt.
 
@@ -296,7 +296,7 @@ def pack_small(spans: list[Span], toc_titles: set[str] | None = None) -> list[Sp
     opens one (its heading is in `toc_titles`, see title_key) starts a new
     chunk, however small the one before it. A page of slide-like text sets
     every caption and callout in a larger font, which the extractor writes as
-    "# caption" lines, and cutting at each made bsdxg 152 chunks with a median
+    "# caption" lines, and cutting at each made one 227-page guide 152 chunks with a median
     of 314 characters (51 under 200); a chunk that small is a heading and a
     line, which neither matches a question nor says what it is about. A joined
     chunk starts at its first piece's heading and runs to the end of its last,
@@ -564,7 +564,7 @@ def convert_reference(plan: editions.Plan, title: str, command_level: int | None
     # Split full.md into one region per command *before* chunking, so a
     # chunk can never span two commands. Without this the splitter simply
     # accumulates text up to MAX_CHUNK and happily merges several command
-    # entries into one chunk -- measured at 72% of syn2 chunks straddling a
+    # entries into one chunk -- measured at 72% of one reference's chunks straddling a
     # boundary, which makes the `command` field right at the chunk's start
     # and wrong by its end.
     page_index = {}
@@ -636,10 +636,10 @@ def convert_reference(plan: editions.Plan, title: str, command_level: int | None
         dictionary = name is not None or not prose_outside_entries
         spans = chunk_spans(region, dictionary)
         if dictionary:
-            # Dictionary mode splits on every standalone bold line, and Tessent
-            # sets each command of an example script in bold, so an entry's
+            # Dictionary mode splits on every standalone bold line, and one
+            # vendor sets each command of an example script in bold, so an entry's
             # examples came out one command line per ~110-byte chunk, headed by
-            # another command's name. PrimeTime's unfenced Tcl comments did the
+            # another command's name. Another's unfenced Tcl comments did the
             # same. Every span of a region belongs to the same entry, so packing
             # them back up to MAX_CHUNK can never mix two.
             spans = pack_adjacent(spans)
@@ -739,7 +739,7 @@ def main(shape: str | None = None, description: str | None = None) -> None:
         ap.add_argument(
             "--dictionary",
             action="store_true",
-            help="Also split on standalone **bold** lines (for command-dictionary manuals like syn2/tshell-ref)",
+            help="Also split on standalone **bold** lines (for command-dictionary manuals)",
         )
     ap.add_argument("--command-level", type=int, metavar="N",
                     help="a reference's entries are at TOC level N. By default it is the level where "
