@@ -6,7 +6,7 @@ it, what bit earlier sessions, and what is still open.
 
 ## Where things stand
 
-Updated 2026-12-01.
+Updated 2026-12-20.
 
 - **Scope (the user, 2026-12-01): the job is this repo, and the live corpus
   is the only corpus.** The work copies that used to sit beside it were
@@ -49,6 +49,17 @@ Updated 2026-12-01.
   today's `build_search_db.py` (74/90/93, MRR 0.820, unchanged). See
   `references/retrieval-measurement.md`, "Full rebuild (2026-12-01)", and the
   last item under "Known issues".
+- **Pages in place on the live corpus, 2026-12-14 (the user's go-ahead).**
+  `backfill_pages.py` gave the 23 documents that had no pages their page
+  numbers, and their figures were extracted again, so all 34 documents now
+  cite pages. Nothing was reconverted: no body, heading or file name changed.
+  **The baseline to compare with is now 73/90/93, MRR 0.817** (one figure
+  question, f15, went from rank 1 to 2; the other 145 kept their rank). See
+  `references/retrieval-measurement.md`, "Pages in place on the live corpus
+  (2026-12-14)".
+- `main` has every merged pull request up to #32 (#29 the rebuild record, #30
+  the call log's lock, #31 documents described by kind instead of by name, #32
+  the finished dataset-quality plan removed).
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
@@ -67,6 +78,14 @@ Updated 2026-12-01.
    user 2026-11-28; what was built is below).
 4. ~~The `--ident-index` decision.~~ Kept off, by the user, 2026-11-30 (under
    "Open work").
+5. **Nothing more in the repo until there are real questions.** The planner's
+   recommendation of 2026-12-14: the last measured
+   changes each moved one or two questions of 146, and every one of those
+   questions was written by someone who had just read the answer. The call
+   log (`PDF_TO_RAG_LOG`) had recorded no call by 2026-12-20. After a few
+   weeks of use, `triage_log.py` turns the log into `real` questions; score
+   them, and work on what they miss. Other reasons to come back: a document
+   that fails to convert, or a second user who needs access (`ROADMAP.md`).
 
 ### `STATUS.md` for a corpus (built on `corpus-status`)
 
