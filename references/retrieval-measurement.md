@@ -1429,6 +1429,60 @@ side. It becomes scorable if the user adds them. What would change the
 verdict: a prose chunker that cuts as fine as the old one, measured the same
 way.
 
+## Pages in place on the live corpus (2026-12-14)
+
+`backfill_pages.py` had been measured on a work copy ("Page numbers in place",
+above) and never run on the live corpus, whose 23 documents converted before
+pages existed still cited none. It was run there on 2026-12-14 with the code
+at `ec3b687`, with the user's go-ahead.
+
+**What was run.** On a copy of the corpus first: `backfill_pages.py` over the
+corpus root, then `extract_figures.py` and `ocr_figures.py` with `--only` for
+the 23 documents it changed, `build_index.py` per collection,
+`build_search_db.py`, `eval_search.py` against the live index's run
+(`--compare`), `check_corpus.py` and `mcp_smoke_test.py`. Then the files that
+differed were copied into the live corpus (the old ones kept outside it), and
+`build_search_db.py` built the live index, which refreshed the server copy and
+STATUS.md. Not timed.
+
+**What changed on disk.** 23 `manifest.json` (compared key by key with the
+old ones: only `page_start`, `page_end`, `pages_from`, `page_end_from` and the
+`pages_backfill` record differ), 21 `figures.json` (two documents' figures
+were tied the same way as before), the two collections' `docs/README.md`, the
+23 manifest backups the script writes, the index, the server copy and
+STATUS.md. No section file, `full.md` or figure crop changed, and no crop was
+added or removed.
+
+**Placement**, 7,647 chunks in 23 documents: 7,422 matched, 36 with the end
+taken from the next chunk, 59 bounded, 130 from a neighbour (flagged
+`pages_from`), 0 unplaced. The work copy in November gave 132 from a
+neighbour and 57 bounded.
+
+**Figures**, 3,651 in the 23 documents: tied to a section 3,178 (87.0%)
+before, 3,562 (97.6%) after, the same counts as on the work copy. OCR text
+was carried over for all 2,822 figures that had it; none was read again.
+
+**Search** (146 questions; counts are questions):
+
+| | hit@1 | hit@3 | hit@5 | hit@10 | MRR |
+|---|---|---|---|---|---|
+| live index before (built 2026-12-01) | 108 (74%) | 131 (90%) | 136 (93%) | 137 | 0.820 |
+| pages in place | 107 (73%) | 131 (90%) | 136 (93%) | 137 | 0.817 |
+
+One question moved: f15, a figure question, from rank 1 to 2, the same move
+as on the work copy (where the cause was the figures: more of them tied to
+sections, and a figure's text is searched with its section; not looked into
+again here). Every other kind scored the same. The index built in the live corpus scored the same as the copy's,
+with no rank change between them. **This is the baseline now.**
+
+**Checks.** `check_corpus.py` on the copy: 0 failing, 31 warnings over the 34
+documents (40 before: `no-pages` on 23 documents is gone, and
+`figure-outside-section`, which cannot run without pages, now reports).
+STATUS.md, which runs the checker with `--no-pdf`, counts 30. The smoke
+test passed against the copy and against the live index with its server copy.
+A `search_docs` call restricted to one of the 23 documents returned results
+citing page ranges.
+
 ## Caveats
 
 - Small: 76 questions, 57 text and 19 figure, so one question moves a text
