@@ -177,7 +177,9 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual([(e["action"], e["script"]) for e in made["history"]], [("index", "build_search_db.py")])
         self.assertEqual(made["name"], root.name)
         entry, = m.registered()
-        self.assertEqual((entry["id"], Path(entry["path"])), (made["id"], root))
+        # Resolved: the registry holds the folder's real path, and WS names its
+        # workspace as the temp folder is given, a short name on Windows.
+        self.assertEqual((entry["id"], Path(entry["path"])), (made["id"], root.resolve()))
 
         # The next build adds a line to the same record; the registry keeps one entry.
         m.ok("build_search_db.py", str(root), "--no-status")
