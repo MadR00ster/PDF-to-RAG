@@ -63,6 +63,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import slugify as common_slugify, utf8_console  # noqa: E402
+import provenance  # noqa: E402
 
 SOURCE_DIR = "source"
 INBOX_DIR = "new_docs"
@@ -287,13 +288,16 @@ def converter_record(script: str, extractor: str, package: str, owns_breadcrumbs
     and library release that produced it, and a corpus of mixed conversions is
     told apart from one reconverted whole. `owns_breadcrumbs` says the chunk
     breadcrumbs came from the TOC chain at conversion, so enrich_chunks.py
-    leaves them alone."""
+    leaves them alone. `code_version`, `code_commit` and `code_dirty` are the
+    release of these scripts that ran (provenance.stamp): which documents
+    predate a fix is read from them, by `corpus.py outdated`."""
     try:
         version = importlib.metadata.version(package)
     except importlib.metadata.PackageNotFoundError:
         version = "unknown"
     return {"script": script, "extractor": extractor, "extractor_version": version,
-            "converted_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "owns_breadcrumbs": owns_breadcrumbs}
+            "converted_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "owns_breadcrumbs": owns_breadcrumbs,
+            **provenance.stamp()}
 
 
 def load_manifests(collection: Path) -> dict[str, dict]:
@@ -800,7 +804,10 @@ def plan(pdf: Path, slug: str | None, out_root: Path | None, version: str | None
 
 def finish(p: Plan) -> None:
     """Move a converted PDF from new_docs/ to source/. Last, so a conversion
-    that failed leaves the PDF where it was waiting."""
+    that failed leaves the PDF where it was waiting. First, the conversion
+    goes into the history of the corpus it was written into, where that corpus
+    keeps one (corpus.json)."""
+    provenance.record_conversion(p.out_root, p.slug, Path(sys.argv[0]).name)
     if not p.move:
         return
     target = p.collection / SOURCE_DIR / p.source_name

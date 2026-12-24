@@ -89,6 +89,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import editions  # noqa: E402
+import provenance  # noqa: E402
 from _common import utf8_console  # noqa: E402
 
 try:
@@ -714,6 +715,10 @@ def build_and_swap(rep: Report, questions: Path | None, accept_regression: bool,
         return refuse(f"{db.name} could not be replaced ({exc}); is a server holding it open? Close it "
                       "and rerun")
     rep.index = f"replaced: {db}"
+    # The candidate's own build recorded nothing: it served nobody. Now that
+    # it is the index, the corpus's history and this machine's registry of
+    # corpora say so.
+    provenance.record_event(root, "index", Path(__file__).name, provenance.index_summary(db))
     if emit_vscode_config:
         build_search_db.install_server(root)
         rep.notes.append(f"VS Code config -> {build_search_db.emit_vscode_config(root, db)}")

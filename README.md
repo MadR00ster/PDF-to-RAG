@@ -11,7 +11,8 @@ chunk of arguments that names the wrong command is worse than one that names
 none.
 
 It is packaged as a [Claude skill](SKILL.md), and the scripts also run on their
-own.
+own. [GUIDE.md](GUIDE.md) is the short version for people: what it can do and
+the commands for each.
 
 ## What it produces
 
@@ -19,6 +20,7 @@ own.
 <corpus>/
   mcp-index.sqlite3                one full-text search index for the corpus
   STATUS.md                        generated: what the corpus holds and whether it is healthy
+  corpus.json                      generated: the corpus's id, what created it, its build history
   <collection>/                    e.g. one folder per vendor
     new_docs/                      put new PDFs here
     source/                        PDFs that have been converted
@@ -189,7 +191,20 @@ Needs Python 3.11 or later: the MCP SDK requires it.
 pip install -r scripts/requirements.txt
 ```
 
-Put the PDFs in `new_docs/` inside a collection folder inside a corpus folder
+Make a corpus, put the PDFs in the `new_docs/` folder it prints, then build it
+and set it up in VS Code:
+
+```bash
+python scripts/corpus.py new my-corpus --collection vendor
+python scripts/corpus.py update my-corpus -- --dry-run
+python scripts/corpus.py update my-corpus
+python scripts/corpus.py install my-corpus
+```
+
+`new` makes the corpus under `~/pdf-to-rag/corpora/`, outside this checkout,
+and `update` runs `update_corpus.py` on it by name ("Managing corpora" below).
+A corpus anywhere else works the same by path: put the PDFs in `new_docs/`
+inside a collection folder inside a corpus folder
 (`my-corpus/vendor/new_docs/`), then:
 
 ```bash
@@ -281,7 +296,7 @@ folder on another host, or a teammate, and has no tools to run. Per collection
 it has a table with one row per document (version, current or superseded,
 converter, chunks, share of chunks with pages, figures, the checker's status),
 what is waiting (PDFs in `new_docs/`, PDFs set aside in `superseded.json`, PDFs
-no document accounts for), the search index (when and from which scripts commit
+no document accounts for), the search index (when and from which scripts release and commit
 it was built, its search flags, and whether it is **stale**: a manifest newer
 than it, or a document on disk it lacks or one it holds that is gone), and the
 checker's failures and warnings. It holds relative paths only and is sorted, so
@@ -317,6 +332,48 @@ and which one is current. Rebuild the index after changing a pin.
 [SKILL.md](SKILL.md) has the full workflow, the reasons behind each step, and
 what to do when the input is not a flat folder of PDFs.
 
+## Managing corpora
+
+Corpora live outside this checkout, so three records say which is which and
+what built it. Each is kept where it cannot drift from what it describes.
+
+- **The release.** [VERSION](VERSION) holds this repo's release. Every
+  converter writes it, with the checkout's git commit and whether the scripts
+  had uncommitted changes, into the manifest's `converter` (`code_version`,
+  `code_commit`, `code_dirty`); `build_search_db.py` writes the same into the
+  index's `meta` table, and `STATUS.md` shows it. Raise `VERSION` with any
+  change that alters what a conversion or an index holds.
+- **`corpus.json`** at the corpus root: an id that stays with the corpus when
+  it is moved or copied, its name, the release that created it, and a history
+  of each conversion and each build of the served index, with the release that
+  ran. It holds no path of the machine it is on. A scratch build, a dry run and
+  a run that changes nothing leave it alone.
+- **The registry**, `~/.pdf-to-rag/corpora.json`: where the corpora on this
+  machine are. Pointers only: delete it and `corpus.py scan` finds them again.
+  `PDF_TO_RAG_REGISTRY` names another file, or `off` to keep none.
+
+`build_search_db.py` and `update_corpus.py` write the last two for any corpus
+whose served index they build, wherever its folder is; a corpus with no
+`corpus.json` gets one then. Neither can fail a build: a record that cannot be
+written is one line on stderr.
+
+`scripts/corpus.py` works on corpora by name:
+
+| command | does |
+|---|---|
+| `new <name>` | makes `~/pdf-to-rag/corpora/<name>/<collection>/new_docs/` (`PDF_TO_RAG_CORPORA` names another folder, `--path` another place, `--collection` the collections), writes `corpus.json` and registers it |
+| `list` | one row per corpus: documents, PDFs waiting, the index and whether it is stale, the release that built it and how that stands to this checkout (`current`, `behind`, `ahead`, `differs`), the checker's counts from `STATUS.md`, whether an editor here serves it, and when its call log was last written. `--refresh` rewrites each `STATUS.md` first, `--json` gives the rows |
+| `list --html [FILE]` | the same table as one static page, `STATUS.html` in the corpora folder by default. Once it exists, every `corpus.py` command that changes something rewrites it |
+| `status <name>` | one corpus in detail, with the last lines of its history |
+| `update <name>`, `update --all` | `update_corpus.py` on one corpus or each; options after `--` are passed on |
+| `outdated [name]` | documents whose manifest names an earlier release than this checkout's (`--since VERSION` for another), and those converted before releases were recorded |
+| `install <name>` | the corpus's `mcp_server.py --install`, copying the server beside the index first if it is not there; `--upgrade`, `--uninstall` |
+| `add <path>` | registers a corpus that exists; one built before `corpus.json` gets its record |
+| `scan <folder>` | registers every corpus under a folder and mends the path of one that moved |
+| `forget <name>` | removes it from the registry |
+
+No command deletes a corpus or a document.
+
 ## Using it as a Claude skill
 
 Clone the repo into a skills folder, for example `~/.claude/skills/pdf-to-rag/`.
@@ -328,6 +385,7 @@ useless fragments.
 
 | script | use |
 |---|---|
+| `corpus.py` | every corpus on this machine by name: make, list, update, find outdated documents, install |
 | `update_corpus.py` | every step below, for whatever waits in `new_docs/`, gated on the checker, the smoke test and the eval |
 | `pick_extractor.py` | inspect a PDF and recommend a converter (prose: `convert_manual.py`) |
 | `convert_manual.py` | PDF to chunks with page numbers, prose or reference by its outline (pymupdf4llm) |
@@ -384,7 +442,7 @@ python tests/run_each.py                   # every test alone, in its own proces
 ```
 
 Plain `unittest`, one file per area: converters, server, figures, checker,
-editions, logs, update, `check_script`, HTTP and `--install`. The fixture PDFs are generated
+editions, logs, update, `check_script`, HTTP, `--install` and the corpus registry. The fixture PDFs are generated
 with a known table of contents, so nothing is checked in. Run it before
 changing a converter.
 GitHub Actions runs it on Linux and Windows, with Python 3.11 and 3.13,

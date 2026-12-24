@@ -23,7 +23,16 @@ read are required, the rest are optional, and a manifest may carry others.
 Every converter here writes `schema_version` and a `converter` record (the
 script, the extractor and its version, when, and whether it wrote the
 breadcrumbs itself), so a wrong page or label is traced to what produced it and
-`enrich_chunks.py` knows which breadcrumbs to leave alone.
+`enrich_chunks.py` knows which breadcrumbs to leave alone. The record also
+holds the release of these scripts that ran: `code_version` (the repo's
+`VERSION` file), `code_commit` and `code_dirty`, each `""` or `null` where
+unknown. They are optional: a document from another converter, or converted
+before they existed, has none, and `corpus.py outdated` lists it as "release
+not recorded".
+
+`corpus.json` at the corpus root is not part of this contract. No consumer of
+`docs/<slug>/` reads it; it is the corpus's own record of what built it
+(`scripts/provenance.py`).
 
 Where a value is stored twice, one copy wins:
 

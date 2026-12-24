@@ -6,7 +6,7 @@ it, what bit earlier sessions, and what is still open.
 
 ## Where things stand
 
-Updated 2026-12-20.
+Updated 2026-12-24.
 
 - **Scope (the user, 2026-12-01): the job is this repo, and the live corpus
   is the only corpus.** The work copies that used to sit beside it were
@@ -60,6 +60,18 @@ Updated 2026-12-20.
 - `main` has every merged pull request up to #32 (#29 the rebuild record, #30
   the call log's lock, #31 documents described by kind instead of by name, #32
   the finished dataset-quality plan removed).
+- **Corpus management, 2026-12-24 (branch `claude/exciting-tesla-k01oin`, not
+  merged).** Asked for by the user: corpora live outside the checkout, and
+  nothing said which corpora existed or which release built each. Added: a
+  `VERSION` file (0.1.0) stamped into every manifest and index;
+  `corpus.json` at each corpus root; a per-user registry; `scripts/corpus.py`
+  (`new`, `list`, `status`, `update`, `outdated`, `install`, `add`, `scan`,
+  `forget`); and `GUIDE.md`, the page for people. The user's decisions: no
+  datasets and no registry inside the checkout; no command that deletes a
+  corpus; no background service (the HTML page is static, rewritten by
+  `corpus.py` commands). Design in "Structure" below. Not done: builds run
+  outside `corpus.py` do not rewrite `STATUS.html`; `list` assumes the index
+  is `<root>/mcp-index.sqlite3`; no git tag was made for 0.1.0.
 - Compare branches with `origin/main` after `git fetch`, not with a local
   `main`: a stale local `main` is how this section once listed a merged branch
   as unmerged.
@@ -213,6 +225,26 @@ settled by the planner under the user's standing instruction.
   outline (test_18b).
 - Every manifest carries `schema_version` and `converter`
   (`scripts/manifest.schema.json`); no converter writes `chars`.
+- **Provenance is `scripts/provenance.py`**, standard library only. The stamp
+  (`code_version` from the `VERSION` file, `code_commit`, `code_dirty`) goes
+  into `converter` through `editions.converter_record` and into the index's
+  meta in `build_search_db.build`. `corpus.json` gets a line from
+  `editions.finish` (a conversion, only where the collection or the folder
+  above it already has a record: a first conversion cannot tell which of the
+  two is the root), from `build_search_db.main` (a build `copy_serves` says is
+  the served index, the test STATUS.md uses; this one creates the record) and
+  from `update_corpus.build_and_swap` after the swap (the candidate's own build
+  records nothing). `corpus_status.py`, a dry run and a run that changes
+  nothing never write it: a corpus syncs over cloud storage. A record or
+  registry that cannot be read is never replaced, and never fails a build.
+- **Raise `VERSION` with any change to what a conversion or an index holds.**
+  `corpus.py outdated` compares manifests with it; a change that leaves it
+  alone is invisible there.
+- `scripts/corpus.py` is the registry's command line. `inspect` reads a corpus
+  with `corpus_status.gather`, `read_index` and `compare_index`, so "stale"
+  there is `update_corpus.py`'s own comparison; the checker's counts are read
+  from STATUS.md, not rerun. What follows a bare `--` is cut off before
+  argparse and passed to the script the command runs.
 - `editions.collections_under(path)` is how every command line turns a path
   into collections, and `editions.find_collections` is the one rule for what a
   collection is.
@@ -231,8 +263,14 @@ settled by the planner under the user's standing instruction.
 - New tests go in the file for their area: `test_converters.py`,
   `test_server.py`, `test_figures.py`, `test_checker.py`, `test_editions.py`,
   `test_update.py`, `test_usage.py` (the call log's triage and answer
-  grading), `test_backfill.py`, `test_check_script.py`, `test_http.py` or
-  `test_status.py` (`corpus_status.py` and the two commands that refresh it).
+  grading), `test_backfill.py`, `test_check_script.py`, `test_http.py`,
+  `test_status.py` (`corpus_status.py` and the two commands that refresh it) or
+  `test_corpus.py` (`provenance.py` and `corpus.py`; its `Machine` gives a test
+  a registry, a corpora folder and an editor config of its own).
+- `_support.py` points `PDF_TO_RAG_REGISTRY` and `PDF_TO_RAG_CORPORA` at a
+  temporary folder for the whole process, so no test writes to the home folder
+  of whoever runs it. A test that starts a script with an `env` of its own
+  must carry those two along.
 - **Test numbers.** Each test's number is unique across files; pick the next
   free one in the area's range and keep its letter series together: 53–53n
   `update_corpus.py` (53h, on `editions.waiting_collections`, is in
@@ -240,7 +278,8 @@ settled by the planner under the user's standing instruction.
   56–56e `eval_answers.py`; 57–58f `check_script`; 59–59l the HTTP transport;
   60–60l `get_section`'s passages and `eval_search.py --cost`; 61–61h
   `backfill_pages.py` (18b, the checker's side of its flag, is in `test_checker.py`);
-  62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key.
+  62–62n `corpus_status.py`, STATUS.md and the `code_commit` meta key;
+  63–63s `provenance.py` and `corpus.py`.
   22d is the server copy only the index it serves may refresh; 22e is the
   editor entry keeping its `env` across a rebuild; 25g is
   `editions.publish` putting the old document back.
