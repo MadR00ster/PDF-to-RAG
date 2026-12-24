@@ -407,8 +407,8 @@ hours. Earn confidence before writing.
 
 ## Bundled scripts
 
-Install: `pip install -r scripts/requirements.txt` (pymupdf4llm). Needs Python 3.10 or later,
-which pymupdf4llm 1.28 requires.
+Install: `pip install -r scripts/requirements.txt` (pymupdf4llm and the MCP SDK). Needs Python 3.11 or later,
+which the MCP SDK requires.
 
 | Script | Use |
 |---|---|
@@ -424,8 +424,8 @@ which pymupdf4llm 1.28 requires.
 | `extract_figures.py` | Crops every figure from the source PDFs into `docs/<slug>/figures/` and ties each to its section. Additive; `--dry-run`, `--jobs N`. |
 | `ocr_figures.py` | Reads the words in figures that have no text of their own (raster images) into `figures.json`, so search can find them. Needs Tesseract's language data. |
 | `build_search_db.py` | Corpus → one stemmed SQLite FTS5 index, figures and every edition included; marks one edition per manual current. `--emit-vscode-config` also wires up VS Code. `--body-without-breadcrumb` and `--ident-index` are experiments, off by default (retrieval-measurement.md). |
-| `mcp_server.py` | Serves that index to any MCP client over stdio, or over HTTP with `--http` and a bearer token. Standard library only; `get_page_image` also needs PyMuPDF. With `PDF_TO_RAG_LOG=<file>` set it appends one JSON line per tool call (off otherwise). |
-| `mcp_smoke_test.py` | Drives a real MCP handshake and every tool against a built index. `--url` drives a server already running over HTTP. |
+| `mcp_server.py` | Serves that index to any MCP client over stdio, or over HTTP with `--http` and a bearer token. The MCP Python SDK speaks the protocol. `--install` sets it up in VS Code and Copilot CLI, in a Python environment of its own; `--install --upgrade` moves to the newest SDK; `--uninstall` undoes it. With `PDF_TO_RAG_LOG=<file>` set it appends one JSON line per tool call (off otherwise). |
+| `mcp_smoke_test.py` | Drives every tool against a built index with the MCP SDK's client, on the newest protocol version and the older handshake. `--url` drives a server already running over HTTP. |
 | `sample_sections.py` | Stratified sample of sections to write test questions from; `--figures` for sections with figures. |
 | `eval_search.py` | Scores search against a test set: hit@k and MRR per question kind, and what came back for each miss. `--compare` shows what moved between two saved runs. |
 | `triage_log.py` | Reads the server's call log, shows each search with its results, and turns the ones you mark hit or miss into `real` questions. `--summary`, `--list`. |
@@ -485,18 +485,23 @@ after a stop, keeping an old edition as a PDF only, and why the earlier
 ## Serving the corpus over MCP
 
 Chunking and metadata only pay off when something can retrieve them. Two
-stdlib-only scripts turn a converted corpus into a server any MCP client
+scripts turn a converted corpus into a server any MCP client
 (VS Code/Copilot, Claude Code, Cursor) can query:
 
 ```bash
 python scripts/build_search_db.py --root <corpus> --emit-vscode-config
 python scripts/mcp_smoke_test.py --db <corpus>/mcp-index.sqlite3
+python <corpus>/mcp_server.py --install
 ```
 
 The first writes one SQLite FTS5 index plus a `.vscode/mcp.json`, and copies
 `mcp_server.py` beside the index so the corpus folder serves itself on any
 machine with Python. Do not edit that copy; a later build of the index it
-serves refreshes it. The second drives a real handshake and every tool. Tools:
+serves refreshes it. The second drives every tool as a client does. The third
+sets the server up in VS Code and Copilot CLI: it installs what the server needs
+in an environment of its own and registers it for every workspace. Each user
+runs it once on their own machine, so tell them the command rather than have
+them edit an `mcp.json`. Tools:
 `search_docs`, `get_section`, `lookup_entity`, `explain_log`, `check_script`,
 `list_documents`, `get_toc`, `compare_versions`, `get_figure`,
 `get_page_image`. With `--http` and a bearer token the server listens over

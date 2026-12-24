@@ -17,7 +17,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _support import PY, SCRIPTS, WS, load_script  # noqa: E402
+from _support import HELLO, PY, SCRIPTS, WS, load_script  # noqa: E402
 
 TOKEN = "t0ken-" + "a1b2c3d4" * 4              # 38 characters; the server wants 16 or more
 OTHER = "second-" + "e5f6a7b8" * 4
@@ -61,7 +61,7 @@ class Server:
 
     def request(self, method: str, path: str = "/mcp", body=None, token: str | None = TOKEN,
                 headers: dict | None = None) -> tuple[int, dict, object]:
-        """(status, response headers, JSON body or None)."""
+        """(status, response headers, body: decoded JSON, None if empty, else the text)."""
         data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode("utf-8")
         head = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
         if token:
@@ -70,11 +70,13 @@ class Server:
         req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=data, headers=head, method=method)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
-                status, got, raw = r.status, dict(r.headers), r.read()
+                status, got, raw = r.status, r.headers, r.read()
         except urllib.error.HTTPError as exc:
-            status, got, raw = exc.code, dict(exc.headers), exc.read()
+            status, got, raw = exc.code, exc.headers, exc.read()
             exc.close()
-        return status, got, (json.loads(raw) if raw else None)
+        if raw and got.get("content-type", "").startswith("application/json"):
+            return status, got, json.loads(raw)
+        return status, got, (raw.decode("utf-8") if raw else None)
 
     def rpc(self, method: str, params: dict | None = None, **kw):
         body = {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params is not None else {})}
@@ -100,7 +102,7 @@ class HttpTest(unittest.TestCase):
 
     def test_59_the_transport_answers_as_stdio_does(self):
         server = self.start(env={"PDF_TO_RAG_TOKEN": TOKEN})
-        status, headers, body = server.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+        status, headers, body = server.rpc("initialize", HELLO)
         self.assertEqual(status, 200)
         self.assertTrue(headers["Content-Type"].startswith("application/json"))
         self.assertEqual(body["id"], 1)
@@ -123,11 +125,11 @@ class HttpTest(unittest.TestCase):
         status, _, body = server.request("POST", body=b"[1, 2]")
         self.assertEqual((status, body["error"]["code"]), (400, -32600))
         status, _, body = server.request("POST", body={"jsonrpc": "2.0", "id": 7, "method": "tools/list", "params": [1]})
-        self.assertEqual((status, body["error"]["code"]), (200, -32602))
+        self.assertEqual((status, body["error"]["code"]), (400, -32600))
         status, _, body = server.rpc("no/such/method")
         self.assertEqual((status, body["error"]["code"]), (200, -32601))
         status, _, body = server.request("POST", body=b"{}", headers={"Content-Type": "text/plain"})
-        self.assertEqual(status, 415)
+        self.assertEqual(status, 400)
         status, _, body = server.request("POST", body={"jsonrpc": "2.0", "id": 1, "method": "ping"},
                                          headers={"MCP-Protocol-Version": "1999-01-01"})
         self.assertEqual(status, 400)
@@ -150,20 +152,20 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(conn.getresponse().status, 413)
         conn.close()
 
-    def test_59i_initialize_is_answered_whatever_version_header_it_carries(self):
-        """The version is negotiated in initialize's reply, so a client that
-        names one this server does not know still gets that reply (and the
-        version the server speaks), where every later call is refused."""
+    def test_59i_a_client_on_an_unknown_version_learns_which_are_spoken(self):
+        """A client newer (or odder) than the installed SDK is told what it can
+        fall back to: by a counter-offer in initialize's reply or, where a
+        header names the version, by an error that lists the ones spoken."""
+        from mcp_types.version import HANDSHAKE_PROTOCOL_VERSIONS, LATEST_PROTOCOL_VERSION
         server = self.start(env={"PDF_TO_RAG_TOKEN": TOKEN})
-        status, _, body = server.request(
-            "POST", body={"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                          "params": {"protocolVersion": "1999-01-01", "capabilities": {}}},
-            headers={"MCP-Protocol-Version": "1999-01-01"})
+        status, _, body = server.rpc("initialize", {**HELLO, "protocolVersion": "1999-01-01"})
         self.assertEqual(status, 200)
-        self.assertIn(body["result"]["protocolVersion"], load_script("mcp_server").KNOWN_PROTOCOLS)
-        status, _, _ = server.request("POST", body={"jsonrpc": "2.0", "id": 2, "method": "ping"},
-                                      headers={"MCP-Protocol-Version": "1999-01-01"})
+        self.assertIn(body["result"]["protocolVersion"], HANDSHAKE_PROTOCOL_VERSIONS)
+        meta = {"io.modelcontextprotocol/protocolVersion": "2999-01-01", "io.modelcontextprotocol/clientCapabilities": {}}
+        status, _, body = server.rpc("tools/list", {"_meta": meta}, headers={
+            "MCP-Protocol-Version": "2999-01-01", "Mcp-Method": "tools/list"})
         self.assertEqual(status, 400)
+        self.assertIn(LATEST_PROTOCOL_VERSION, json.dumps(body["error"]))
 
     def test_59j_a_logged_call_names_its_token_without_giving_it_away(self):
         """Over HTTP the call log can tell whose call it was: each line carries
@@ -192,9 +194,9 @@ class HttpTest(unittest.TestCase):
         self.assertNotIn("token_id", line)
 
     def test_59l_a_logged_call_has_the_client_name_its_token_gave_at_initialize(self):
-        """Only `initialize` carries the client's name, and over HTTP each
-        request is a thread of its own, so the name is kept for the token it
-        came with: a later call with that token is logged under it, a token
+        """Before MCP 2026-07-28 only `initialize` carries the client's name,
+        and no session ties a later request to it, so the name is kept for the
+        token it came with: a later call with that token is logged under it, a token
         that never said hello has none, and the latest hello wins."""
         tokens = self.tmp / "tokens59l.txt"
         tokens.write_text(OTHER + chr(10), encoding="utf-8")
@@ -203,8 +205,8 @@ class HttpTest(unittest.TestCase):
         ask = {"name": "search_docs", "arguments": {"query": "torque the bolts"}}
 
         def hello(token: str, name: str) -> None:
-            self.assertEqual(server.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                                       "clientInfo": {"name": name}}, token=token)[0], 200)
+            self.assertEqual(server.rpc("initialize", {**HELLO, "clientInfo": {"name": name, "version": "1"}},
+                                        token=token)[0], 200)
 
         def call(token: str, query: str) -> None:
             self.assertEqual(server.rpc("tools/call", {**ask, "arguments": {"query": query}}, token=token)[0], 200)
@@ -376,8 +378,8 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(len(set(answers)), 1, "concurrent requests got different answers")
 
     def test_59h_the_call_logs_state_is_each_threads_own(self):
-        """Over HTTP every request is a thread. The sections a call has
-        returned, and the client that said hello, belong to that thread: one
+        """Every call runs on a worker thread. The sections a call has
+        returned, and the client that made it, belong to that thread: one
         call finishing must not take another's sections, clear them, or put
         its own client's name on another's line."""
         server = load_script("mcp_server")
@@ -392,8 +394,7 @@ class HttpTest(unittest.TestCase):
 
         def a() -> None:                  # a call that is still running while b's finishes
             try:
-                server.handle_request("initialize", {"protocolVersion": "2025-06-18",
-                                                     "clientInfo": {"name": "client-a"}})
+                server.CALL_STATE.client = "client-a"
                 server.note_returned(row(1))
                 a_started.set()
                 b_finished.wait(30)
@@ -423,8 +424,27 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(lines["a"]["client"], "client-a")
         self.assertNotIn("client", lines["b"], "a call was given the name of a client that never made it")
 
-    def test_59k_a_request_thread_closes_the_index_connection_it_opened(self):
-        """Every HTTP connection is a thread, and each opens a connection of
+    def test_59m_a_client_on_the_newest_version_names_itself_in_every_call(self):
+        """From MCP 2026-07-28 a request carries its client's name, so the log
+        has it with no `initialize` before and no token to remember it by."""
+        import anyio
+        from mcp import Client
+        from mcp_types import Implementation
+        from mcp_types.version import LATEST_PROTOCOL_VERSION
+        log = self.tmp / "newest.jsonl"
+        server = self.start(env={"PDF_TO_RAG_LOG": str(log)})
+
+        async def ask() -> str:
+            async with Client(server.url, client_info=Implementation(name="newest", version="1")) as client:
+                await client.call_tool("search_docs", {"query": "torque the bolts"})
+                return client.protocol_version
+        self.assertEqual(anyio.run(ask), LATEST_PROTOCOL_VERSION)
+        (line,) = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual((line["tool"], line["client"]), ("search_docs", "newest"))
+        self.assertTrue(line["sections"])
+
+    def test_59k_a_call_closes_the_index_connection_it_opened(self):
+        """Every call runs on a worker thread, and each opens a connection of
         its own to the index. One left to the garbage collector is a file held
         open until then, and `ResourceWarning: unclosed database` under
         python -W default. The warning is printed when the garbage collector

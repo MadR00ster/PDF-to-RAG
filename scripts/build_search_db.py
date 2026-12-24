@@ -18,8 +18,7 @@ cannot be ordered, or a pin on a version that is not here, stops the build:
 answering from an edition nobody chose is worse than not rebuilding.
 
 Standard library only -- FTS5 ships inside Python's bundled SQLite, so a
-corpus becomes queryable from an editor with no packages, no API key and no
-network.
+corpus is indexed with no packages, no API key and no network.
 
 The index is a snapshot, not a live view: rerun this after converting,
 reconverting or enriching anything. The build is atomic (temp file, then
@@ -27,9 +26,8 @@ rename), so a failed run leaves the previous index in place.
 
 --emit-vscode-config also copies mcp_server.py beside the index and writes
 .vscode/mcp.json with paths relative to the corpus folder. The server is one
-standard-library file, so index and server then travel together: the folder
-can be synced to another machine and served there with nothing but Python,
-and no path in its config names the machine that built it. Later builds of the
+file, so index and server then travel together: the folder can be synced to
+another machine and served there after its --install has run once, and no path in its config names the machine that built it. Later builds of the
 index the copy serves (the default one, or the one .vscode/mcp.json names)
 refresh the copy, so the server always matches the index it reads; any other
 index (--out a scratch or candidate path) leaves it alone.
@@ -667,9 +665,9 @@ COPY_NOTE = (
 def install_server(root: Path) -> Path:
     """Copy mcp_server.py to the corpus root, beside the index it serves.
 
-    A config that names this checkout by path works on one machine. The
-    server needs nothing but the standard library and the index, so a copy
-    beside the index makes the corpus folder self-contained instead.
+    A config that names this checkout by path works on one machine. A copy
+    beside the index works on any that has Python, once its --install has
+    fetched the MCP SDK there.
     """
     source = Path(__file__).resolve().parent / SERVER_NAME
     first, rest = source.read_text(encoding="utf-8").split("\n", 1)
@@ -854,6 +852,8 @@ def main() -> int:
     # corpus or not; --emit-vscode-config asks for the copy wherever the index goes.
     if built and (args.emit_vscode_config or ((root / SERVER_NAME).is_file() and copy_serves(root, out_path))):
         print(f"\nServer copy -> {install_server(root)}")
+        print("Once on each machine that uses it, to set it up in VS Code (and again if it says the MCP SDK is missing):\n"
+              f'  python "{root / SERVER_NAME}" --install' + ("" if out_path == root / DEFAULT_DB_NAME else f' --db "{out_path}"'))
     if built and args.emit_vscode_config:
         written = emit_vscode_config(root, out_path)
         print(f"VS Code config -> {written}\nReload the window; the server appears in Agent mode's tool picker.")

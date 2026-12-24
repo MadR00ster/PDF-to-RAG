@@ -162,7 +162,7 @@ settled by the planner under the user's standing instruction.
    machine, slower than serial on a 2-core CI runner; its docstring has the
    numbers).
 2. Work on a branch and open a pull request against `main`. CI runs Linux and
-   Windows, Python 3.10 and 3.13. A red cell, Windows included, is yours to fix.
+   Windows, Python 3.11 and 3.13, on every push and weekly. A red cell, Windows included, is yours to fix.
    Every pull request's base is `main`, even when its branch starts from one
    not merged yet: say "stacked on #N" in the description instead. A pull
    request based on another branch merges into that branch (#24 did).
@@ -181,8 +181,8 @@ settled by the planner under the user's standing instruction.
   `strip_emphasis`, `BREADCRUMB_SEP`, `utf8_console`.
 - **Rules that exist twice on purpose.** `check_corpus.py` and `mcp_server.py`
   import nothing from `scripts/`: the checker so a converter bug cannot pass
-  itself, the server so it is one standard-library file that ships beside its
-  index. Each copy of a rule is held to the shared one by a test:
+  itself, the server so it is one file that ships beside its index. (The MCP SDK
+  is its one requirement, and `--install` fetches it.) Each copy of a rule is held to the shared one by a test:
   - the skip rule: `editions.skips_name`, `check_corpus.index_skips` and the
     server's (test_31b)
   - the collection key: `build_search_db.slugify` and
@@ -292,6 +292,7 @@ fill one in with a number you did not measure.
 | Short lines that begin the title are kept | Lines no longer deleted as furniture | `enrich_chunks.py <collection> --dry-run --list-furniture` with `TITLE_SHARE = 0` (the old rule) and with 0.6, diffed; for references, reconvert one and run `check_corpus.py` |
 | Reference breadcrumbs from the TOC chain | Search change | `eval_search.py --json` before and after reconverting the references, `--compare` |
 | `eval_answers.py`'s isolation from the user's configuration | Whether `--setting-sources ""` and `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` keep a user-level CLAUDE.md, and plugins, out of a run. Hooks and auto-memory were checked (the script's docstring says how); the login on the machine it was written on had expired, so no run could show what the model saw | Put a CLAUDE.md with a marker word in `~/.claude/` and ask one question that would reveal it: `eval_answers.py --limit 1`, with and without `--use-my-config` |
+| `mcp_server.py --install` | Whether Copilot in VS Code lists and calls the tools from the entry it writes, on Windows too. The entry follows VS Code's documentation of 2026-12-15, and the tests start the server through it with the SDK's client, not from VS Code | `--install` on a machine with VS Code and Copilot, then ask something the corpus answers |
 | README's "Connecting a corpus to Claude chat" | Whether claude.ai accepts `mcp_server.py --http` with an `Authorization` request header and completes the handshake; whether the desktop-app entry lists the tools. Both were written from Anthropic's docs, not tried | Needs a public HTTPS URL and an organization that has request headers (beta); for the desktop app, a Windows machine with Claude installed |
 
 `--ident-index` stays off (the user, 2026-11-30). Measured 2026-11-12 it

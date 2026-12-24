@@ -12,17 +12,15 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _support import PY, SCRIPTS, WS, load_script, run  # noqa: E402
+from _support import PY, SCRIPTS, WS, WireClient, load_script, run  # noqa: E402
 
 
 def serve_and_log(db: Path, log: Path, searches: list[str]) -> None:
     """Drive the real server over stdio with the call log on, as an editor would."""
-    smoke = load_script("mcp_smoke_test")
     env = {**{k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_LOG"}, "PDF_TO_RAG_LOG": str(log)}
-    client = smoke.Client(db, env=env)
+    client = WireClient(db, env=env)
     try:
-        client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                   "clientInfo": {"name": "triage-test"}})
+        client.hello("triage-test")
         for query in searches:
             client.call("tools/call", {"name": "search_docs", "arguments": {"query": query, "limit": 4}})
     finally:
@@ -216,7 +214,7 @@ server = cfg["docs"]
 proc = subprocess.Popen([server["command"], *server["args"]], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                         text=True, encoding="utf-8", env={**os.environ, **server.get("env", {})})
 for i, (method, params) in enumerate([
-        ("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "stub-claude"}}),
+        ("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "stub-claude", "version": "1"}}),
         ("tools/call", {"name": "search_docs", "arguments": {"query": prompt.strip(), "limit": 10}})], 1):
     proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
     proc.stdin.flush()
