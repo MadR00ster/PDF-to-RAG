@@ -2,10 +2,11 @@
 """
 End-to-end check of mcp_server.py against a built index.
 
-Spawns the server exactly the way an editor does (stdio, newline-delimited
-JSON-RPC) and drives a real handshake plus every tool. Nothing is hardcoded
-about the corpus: the probe terms come out of the index itself, so this works
-on any corpus the skill produces.
+Spawns the server the way an editor does and drives every tool through the
+official MCP SDK's own client, on the newest protocol version that SDK knows;
+then connects again as a client from before 2026-07-28 does, with the
+`initialize` handshake. Nothing is hardcoded about the corpus: the probe terms
+come out of the index itself, so this works on any corpus the skill produces.
 
   python scripts/mcp_smoke_test.py --db <corpus>/mcp-index.sqlite3
   python scripts/mcp_smoke_test.py --db ... -v     # print each tool's output
@@ -27,10 +28,8 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
 import sys
-import urllib.error
-import urllib.request
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -38,97 +37,40 @@ SERVER = HERE / "mcp_server.py"
 
 sys.path.insert(0, str(HERE))
 from _common import utf8_console  # noqa: E402
+from mcp_server import require_sdk  # noqa: E402
+
+require_sdk()
+import anyio  # noqa: E402
+import httpx2  # noqa: E402 -- the SDK's HTTP library, installed with it
+from mcp import Client, StdioServerParameters  # noqa: E402
+from mcp.client.streamable_http import streamable_http_client  # noqa: E402
+from mcp_types import Implementation  # noqa: E402
+from mcp_types.version import LATEST_PROTOCOL_VERSION  # noqa: E402
 
 utf8_console()
 
 failures: list[str] = []
 
 
-class Client:
-    def __init__(self, db: Path, server: Path = SERVER, env: dict | None = None):
+@asynccontextmanager
+async def connect(args: argparse.Namespace, db: Path, mode: str = "auto"):
+    """The SDK's client, connected to the server under test. `auto` settles on
+    the newest protocol version both sides know; `legacy` shakes hands with
+    `initialize`, as clients did before 2026-07-28."""
+    options = {"mode": mode, "read_timeout_seconds": 60, "client_info": Implementation(name="smoke", version="1")}
+    if args.url:
+        token = args.token or os.environ.get("PDF_TO_RAG_TOKEN")
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        async with (httpx2.AsyncClient(headers=headers, timeout=60) as http,
+                    Client(streamable_http_client(args.url, http_client=http), **options) as client):
+            yield client
+    else:
         # The probes below are not anyone's questions. A call log the user's
         # shell has switched on must not collect them among the real ones.
-        env = env if env is not None else {k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_LOG"}
-        self.proc = subprocess.Popen(
-            [sys.executable, str(server), "--db", str(db)],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            text=True, encoding="utf-8", bufsize=1, env=env,
-        )
-        self.next_id = 0
-
-    def call(self, method: str, params: dict | None = None) -> dict:
-        self.next_id += 1
-        msg = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
-        if params is not None:
-            msg["params"] = params
-        self.proc.stdin.write(json.dumps(msg) + "\n")
-        self.proc.stdin.flush()
-        line = self.proc.stdout.readline()
-        if not line:
-            raise RuntimeError(f"server closed the connection\n{self.proc.stderr.read()}")
-        return json.loads(line)
-
-    def send_raw(self, line: str) -> dict:
-        """One line exactly as given, valid JSON-RPC or not, and the reply to it."""
-        self.proc.stdin.write(line + "\n")
-        self.proc.stdin.flush()
-        reply = self.proc.stdout.readline()
-        if not reply:
-            raise RuntimeError(f"server closed the connection\n{self.proc.stderr.read()}")
-        return json.loads(reply)
-
-    def notify(self, method: str) -> None:
-        self.proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": method}) + "\n")
-        self.proc.stdin.flush()
-
-    def close(self) -> None:
-        self.proc.stdin.close()
-        try:
-            self.proc.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            self.proc.kill()
-        for pipe in (self.proc.stdout, self.proc.stderr):
-            pipe.close()
-
-
-class HttpClient:
-    """The same four calls over MCP's HTTP transport, to a server already running."""
-
-    def __init__(self, url: str, token: str | None = None):
-        self.url, self.token, self.next_id = url, token, 0
-
-    def post(self, body: str) -> dict | None:
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        if self.token:
-            headers["Authorization"] = f"Bearer {self.token}"
-        request = urllib.request.Request(self.url, data=body.encode("utf-8"), headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                status, data = response.status, response.read()
-        except urllib.error.HTTPError as exc:      # a refusal still carries a JSON-RPC error to read
-            status, data = exc.code, exc.read()
-        if status == 202 or not data:
-            return None
-        try:
-            return json.loads(data)
-        except ValueError:
-            raise RuntimeError(f"HTTP {status} from {self.url}: {data[:200]!r}")
-
-    def call(self, method: str, params: dict | None = None) -> dict:
-        self.next_id += 1
-        msg = {"jsonrpc": "2.0", "id": self.next_id, "method": method}
-        if params is not None:
-            msg["params"] = params
-        return self.post(json.dumps(msg)) or {}
-
-    def send_raw(self, line: str) -> dict:
-        return self.post(line) or {}
-
-    def notify(self, method: str) -> None:
-        self.post(json.dumps({"jsonrpc": "2.0", "method": method}))
-
-    def close(self) -> None:
-        pass
+        env = {k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_LOG"}
+        async with Client(StdioServerParameters(command=sys.executable, args=[str(args.server), "--db", str(db)],
+                                                env=env), **options) as client:
+            yield client
 
 
 def check(label: str, ok: bool, detail: str = "") -> None:
@@ -191,6 +133,123 @@ def probes(db: Path) -> dict:
     return out
 
 
+async def drive(args: argparse.Namespace, db: Path, p: dict) -> None:
+    """Every check: all of them on the newest protocol version, and that a
+    client using the older handshake is served too."""
+    async with connect(args, db) as client:
+        check(f"speaks MCP {LATEST_PROTOCOL_VERSION}, the newest this SDK knows",
+              client.protocol_version == LATEST_PROTOCOL_VERSION, f"settled on {client.protocol_version}")
+        await check_tools(client, p, args.verbose)
+
+    print("\nOlder clients:")
+    async with connect(args, db, mode="legacy") as client:
+        check(f"initialize (MCP {client.protocol_version})", bool(client.server_info and client.server_info.name))
+        await client.send_ping()
+        check("tools/list", bool((await client.list_tools()).tools))
+        result = await client.call_tool("list_documents", {})
+        check("list_documents({})", not result.is_error, str(result.content)[:160])
+
+
+async def check_tools(client: Client, p: dict, verbose: bool) -> None:
+    async def tool(name: str, tool_args: dict, expect: str, expect_error: bool = False) -> None:
+        result = await client.call_tool(name, tool_args)
+        body = "\n".join(c.text for c in result.content if c.type == "text")
+        ok = bool(result.is_error) == expect_error and expect.lower() in body.lower()
+        check(f"{name}({json.dumps(tool_args, ensure_ascii=False)[:70]})", ok, body[:160])
+        if verbose and body:
+            print("\n" + "\n".join("      " + l for l in body.splitlines()[:40]) + "\n")
+
+    async def image_tool(name: str, tool_args: dict) -> None:
+        """An image tool must return exactly one PNG, not just text about one."""
+        result = await client.call_tool(name, tool_args)
+        text = "\n".join(c.text for c in result.content if c.type == "text")
+        if result.is_error and "needs PyMuPDF" in text:
+            print(f"  n/a   {name} (PyMuPDF is not installed for the server)")
+            return
+        images = [c for c in result.content if c.type == "image"]
+        ok = (not result.is_error and len(images) == 1
+              and images[0].mime_type == "image/png" and len(images[0].data) > 100)
+        check(f"{name}({json.dumps(tool_args)[:70]})", ok, text[:160])
+        if verbose and text:
+            print("\n" + "\n".join("      " + l for l in text.splitlines()[:10]) + "\n")
+
+    listed = (await client.list_tools()).tools
+    names = {t.name for t in listed}
+    check("tools/list", {"search_docs", "get_section", "lookup_entity", "list_documents", "get_toc",
+                         "compare_versions", "get_figure", "get_page_image", "explain_log",
+                         "check_script"} <= names,
+          f"got {sorted(names)}")
+    check("every tool is declared read-only",
+          bool(listed) and all(t.annotations and t.annotations.read_only_hint and t.title for t in listed))
+
+    print("\nTools:")
+    await tool("list_documents", {}, "document(s) in the corpus")
+    if p["collection"]:
+        await tool("list_documents", {"collection": p["collection"]}, "document(s)")
+    await tool("search_docs", {"query": p["title_word"], "limit": 3}, "result(s) for")
+    await tool("search_docs", {"query": f'"{p["phrase"]}"', "limit": 2}, "result(s) for")
+    doc = {"document": p["document"], "collection": p["doc_collection"]}
+    await tool("search_docs", {"query": p["title_word"], **doc, "limit": 2}, "result(s) for")
+    await tool("get_toc", {**doc, "max_level": 1}, "pages")
+    await tool("get_section", {"section_id": 1}, "file:")
+    await tool("get_section", {"section_id": 1, "context": 1}, "file:")
+    if p["entity"]:
+        await tool("lookup_entity", {"name": p["entity"]}, p["entity"])
+        await tool("lookup_entity", {"name": p["entity"] + "zzq"}, "did you mean", expect_error=False)
+    else:
+        print("  SKIP  lookup_entity (this corpus has no reference documents)")
+    await tool("explain_log", {"text": "all clean"}, "No message codes")
+    if p["log_line"]:
+        await tool("explain_log", {"text": p["log_line"][0]}, f"`{p['log_line'][1]}` · 1 line(s)")
+    else:
+        print("  n/a   explain_log on a code (no reference here lists message codes or DRC rules)")
+    # Only Tcl's own commands: nothing to look up, and it must say so.
+    await tool("check_script", {"script": "set a 1\nputs $a\n"}, "No tool commands")
+    if p["entity"]:
+        await tool("check_script", {"script": f"{p['entity']} -zzz_not_an_option\n"}, "1 command checked")
+    if p["figure"]:
+        await image_tool("get_figure", {"figure_id": p["figure"]})
+    else:
+        print("  n/a   get_figure (this index has no figures)")
+    await image_tool("get_page_image", {**doc, "page": 1})
+
+    print("\nEditions:")
+    if not p["editions"]:
+        print("  n/a   this index was built before editions were recorded")
+    else:
+        # A version is per manual, and one that is not here is refused
+        # with the list of those that are -- never answered from another.
+        await tool("search_docs", {"query": p["title_word"], "version": "1.0"}, "needs `document`", expect_error=True)
+        await tool("search_docs", {"query": p["title_word"], **doc, "version": "0.0.0.1"},
+             "nothing was substituted", expect_error=True)
+        if p["latest"]:
+            await tool("list_documents", {}, "not current")
+            # Its own slug in the answer: a comparison that ran. Not the
+            # wording of a finished one -- a prose manual with no bookmark
+            # outline has no headings to compare, and nothing wrong with it.
+            latest = {"document": p["latest"], "collection": p["latest_collection"]}
+            await tool("compare_versions", latest, f"({p['latest']})")
+            await tool("get_toc", {**latest, "max_level": 1}, "pages")
+        else:
+            await tool("compare_versions", doc, "only one edition", expect_error=True)
+
+    print("\nError handling:")
+    await tool("search_docs", {"query": "((("}, "no searchable words", expect_error=True)
+    await tool("get_toc", {"document": "does-not-exist"}, "unknown document slug", expect_error=True)
+    await tool("get_section", {}, "section_id", expect_error=True)
+    await tool("get_figure", {"figure_id": 999999999}, "figure", expect_error=True)
+    await tool("get_page_image", {**doc, "page": 0}, "page", expect_error=True)
+    await tool("search_docs", {"query": "x", "collection": "nope-not-real"}, "unknown collection", expect_error=True)
+    await tool("search_docs", {"query": "zzzqqxyw", "limit": 3}, "no matches")
+    # One impossible word must not sink an otherwise good question -- nor
+    # one built around a phrase or an identifier. Both reach FTS5 as a
+    # multi-word phrase, which the OR fallback has to keep whole.
+    await tool("search_docs", {"query": f"{p['title_word']} zzzqqxyw", "limit": 3}, "result(s) for")
+    await tool("search_docs", {"query": f'"{p["phrase"]}" zzzqqxyw', "limit": 3}, "result(s) for")
+    if p["entity"]:
+        await tool("search_docs", {"query": f"{p['entity']} zzzqqxyw", "limit": 3}, "result(s) for")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", required=True)
@@ -208,132 +267,12 @@ def main() -> int:
     p = probes(db)
     print(f"Testing {args.url or args.server} against {db.name}\n")
 
-    client = (HttpClient(args.url, args.token or os.environ.get("PDF_TO_RAG_TOKEN")) if args.url
-              else Client(db, args.server))
-
-    def tool(name: str, tool_args: dict, expect: str, expect_error: bool = False) -> None:
-        resp = client.call("tools/call", {"name": name, "arguments": tool_args})
-        result = resp.get("result") or {}
-        body = "\n".join(c.get("text", "") for c in result.get("content", []))
-        ok = result.get("isError", False) == expect_error and expect.lower() in body.lower()
-        check(f"{name}({json.dumps(tool_args, ensure_ascii=False)[:70]})", ok, body[:160])
-        if args.verbose and body:
-            print("\n" + "\n".join("      " + l for l in body.splitlines()[:40]) + "\n")
-
-    def image_tool(name: str, tool_args: dict) -> None:
-        """An image tool must return exactly one PNG, not just text about one."""
-        resp = client.call("tools/call", {"name": name, "arguments": tool_args})
-        result = resp.get("result") or {}
-        content = result.get("content", [])
-        text = "\n".join(c.get("text", "") for c in content if c.get("type") == "text")
-        if result.get("isError") and "needs PyMuPDF" in text:
-            print(f"  n/a   {name} (PyMuPDF is not installed for the server)")
-            return
-        images = [c for c in content if c.get("type") == "image"]
-        ok = (not result.get("isError") and len(images) == 1
-              and images[0].get("mimeType") == "image/png" and len(images[0].get("data", "")) > 100)
-        check(f"{name}({json.dumps(tool_args)[:70]})", ok, text[:160])
-        if args.verbose and text:
-            print("\n" + "\n".join("      " + l for l in text.splitlines()[:10]) + "\n")
-
     try:
-        resp = client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                          "clientInfo": {"name": "smoke", "version": "1"}})
-        info = (resp.get("result") or {}).get("serverInfo", {})
-        check("initialize", bool(info.get("name")), json.dumps(resp)[:160])
-        client.notify("notifications/initialized")
-        check("ping", client.call("ping").get("result") == {})
-
-        listed = (client.call("tools/list").get("result") or {}).get("tools", [])
-        names = {t["name"] for t in listed}
-        check("tools/list", {"search_docs", "get_section", "lookup_entity", "list_documents", "get_toc",
-                             "compare_versions", "get_figure", "get_page_image", "explain_log",
-                             "check_script"} <= names,
-              f"got {sorted(names)}")
-        check("every tool is declared read-only",
-              bool(listed) and all((t.get("annotations") or {}).get("readOnlyHint") is True and t.get("title")
-                                   for t in listed))
-
-        # A message that is not a JSON-RPC object must be answered, and must not
-        # take the server down: the next request still has to work.
-        for raw in ("[1,2]", '"ping"', "42"):
-            bad = client.send_raw(raw)
-            check(f"{raw} is refused, not fatal",
-                  bad.get("id") is None and (bad.get("error") or {}).get("code") == -32600, json.dumps(bad)[:160])
-            check(f"ping after {raw}", client.call("ping").get("result") == {})
-        check("params that are not an object are refused",
-              client.send_raw('{"jsonrpc": "2.0", "id": 99, "method": "tools/list", "params": [1]}')
-              .get("error", {}).get("code") == -32602)
-        check("ping after bad params", client.call("ping").get("result") == {})
-
-        print("\nTools:")
-        tool("list_documents", {}, "document(s) in the corpus")
-        if p["collection"]:
-            tool("list_documents", {"collection": p["collection"]}, "document(s)")
-        tool("search_docs", {"query": p["title_word"], "limit": 3}, "result(s) for")
-        tool("search_docs", {"query": f'"{p["phrase"]}"', "limit": 2}, "result(s) for")
-        doc = {"document": p["document"], "collection": p["doc_collection"]}
-        tool("search_docs", {"query": p["title_word"], **doc, "limit": 2}, "result(s) for")
-        tool("get_toc", {**doc, "max_level": 1}, "pages")
-        tool("get_section", {"section_id": 1}, "file:")
-        tool("get_section", {"section_id": 1, "context": 1}, "file:")
-        if p["entity"]:
-            tool("lookup_entity", {"name": p["entity"]}, p["entity"])
-            tool("lookup_entity", {"name": p["entity"] + "zzq"}, "did you mean", expect_error=False)
-        else:
-            print("  SKIP  lookup_entity (this corpus has no reference documents)")
-        tool("explain_log", {"text": "all clean"}, "No message codes")
-        if p["log_line"]:
-            tool("explain_log", {"text": p["log_line"][0]}, f"`{p['log_line'][1]}` · 1 line(s)")
-        else:
-            print("  n/a   explain_log on a code (no reference here lists message codes or DRC rules)")
-        # Only Tcl's own commands: nothing to look up, and it must say so.
-        tool("check_script", {"script": "set a 1\nputs $a\n"}, "No tool commands")
-        if p["entity"]:
-            tool("check_script", {"script": f"{p['entity']} -zzz_not_an_option\n"}, "1 command checked")
-        if p["figure"]:
-            image_tool("get_figure", {"figure_id": p["figure"]})
-        else:
-            print("  n/a   get_figure (this index has no figures)")
-        image_tool("get_page_image", {**doc, "page": 1})
-
-        print("\nEditions:")
-        if not p["editions"]:
-            print("  n/a   this index was built before editions were recorded")
-        else:
-            # A version is per manual, and one that is not here is refused
-            # with the list of those that are -- never answered from another.
-            tool("search_docs", {"query": p["title_word"], "version": "1.0"}, "needs `document`", expect_error=True)
-            tool("search_docs", {"query": p["title_word"], **doc, "version": "0.0.0.1"},
-                 "nothing was substituted", expect_error=True)
-            if p["latest"]:
-                tool("list_documents", {}, "not current")
-                # Its own slug in the answer: a comparison that ran. Not the
-                # wording of a finished one -- a prose manual with no bookmark
-                # outline has no headings to compare, and nothing wrong with it.
-                latest = {"document": p["latest"], "collection": p["latest_collection"]}
-                tool("compare_versions", latest, f"({p['latest']})")
-                tool("get_toc", {**latest, "max_level": 1}, "pages")
-            else:
-                tool("compare_versions", doc, "only one edition", expect_error=True)
-
-        print("\nError handling:")
-        tool("search_docs", {"query": "((("}, "no searchable words", expect_error=True)
-        tool("get_toc", {"document": "does-not-exist"}, "unknown document slug", expect_error=True)
-        tool("get_section", {}, "section_id", expect_error=True)
-        tool("get_figure", {"figure_id": 999999999}, "figure", expect_error=True)
-        tool("get_page_image", {**doc, "page": 0}, "page", expect_error=True)
-        tool("search_docs", {"query": "x", "collection": "nope-not-real"}, "unknown collection", expect_error=True)
-        tool("search_docs", {"query": "zzzqqxyw", "limit": 3}, "no matches")
-        # One impossible word must not sink an otherwise good question -- nor
-        # one built around a phrase or an identifier. Both reach FTS5 as a
-        # multi-word phrase, which the OR fallback has to keep whole.
-        tool("search_docs", {"query": f"{p['title_word']} zzzqqxyw", "limit": 3}, "result(s) for")
-        tool("search_docs", {"query": f'"{p["phrase"]}" zzzqqxyw', "limit": 3}, "result(s) for")
-        if p["entity"]:
-            tool("search_docs", {"query": f"{p['entity']} zzzqqxyw", "limit": 3}, "result(s) for")
-    finally:
-        client.close()
+        anyio.run(drive, args, db, p)
+    except Exception as exc:          # it would not connect, or the connection broke
+        while isinstance(exc, ExceptionGroup):
+            exc = exc.exceptions[0]
+        check("the server answers", False, f"{type(exc).__name__}: {exc}")
 
     print()
     if failures:

@@ -3,7 +3,7 @@
 Read before changing the server, the index, or what a tool returns.
 
 Chunking and metadata only pay off when something can retrieve them. Two
-stdlib-only scripts turn a converted corpus into a server any MCP client
+scripts turn a converted corpus into a server any MCP client
 (VS Code/Copilot, Claude Code, Cursor) can query:
 
 ```bash
@@ -12,20 +12,49 @@ python scripts/mcp_smoke_test.py --db <corpus>/mcp-index.sqlite3
 ```
 
 The first writes one SQLite FTS5 index plus a `.vscode/mcp.json`; the second
-drives a real handshake and every tool. Collections are discovered from disk,
+drives every tool as a client does. Collections are discovered from disk,
 so nothing is hardcoded per corpus.
 Every tool is declared read-only (`readOnlyHint`, with a title), so a client that
-honours MCP's tool annotations can skip its confirmation prompt. The smoke test
-also sends the server what is not a JSON-RPC object (a batch, a bare string, a
-number) and checks that it answers with an error and carries on: the server is
-one process, and a message that killed it left every later request unanswered.
+honours MCP's tool annotations can skip its confirmation prompt.
+
+**The SDK speaks the protocol.** `mcp_server.py` defines tools and hands them to
+the official MCP Python SDK, which owns messages, version negotiation, stdio and
+Streamable HTTP. A new protocol version arrives by upgrading the SDK, not by
+changing the server. Three things keep that true:
+
+- The requirement (`SDK_REQUIREMENT`) takes any 2.x release. The next major
+  version may rename what the server calls, so it waits for a person; Dependabot
+  opens the pull request. The requirement is also in `requirements.txt` and in
+  the script block `uv run` reads; test_10c holds them together.
+- The smoke test fails unless the connection settles on the newest version the
+  installed SDK knows, and it connects a second time with the `initialize`
+  handshake that clients from before 2026-07-28 use.
+- CI runs weekly with the newest packages.
+
+What is the server's own is around the protocol: static bearer tokens (the SDK's
+sign-in is OAuth, which needs an issuer), one origin check for every route, and
+`GET /health`. SDK imports stay inside the functions that serve, so the scripts
+that import this file for its search do not need it. Tools block (SQLite, page
+rendering), so each call runs on a worker thread with its own connection to the
+index, closed when the call ends. Closing stdin ends the server without waiting
+for calls in flight, so a script that pipes requests in must read each reply
+before it closes the pipe.
+
+**`--install` is how a person gets the server into VS Code.** Copilot in VS Code
+and Copilot CLI read `~/.copilot/mcp-config.json`; the entry there names a Python
+that has the SDK, in `~/.pdf-to-rag/env-N`. An environment is never changed once
+made: a running server holds its files open, and on Windows pip would fail
+halfway, so `--upgrade` makes the next one and repoints the entries. The server
+is started through the entry before it is registered. A server started by a
+Python without the SDK (an older `.vscode/mcp.json` that says `python`) hands
+over to that environment if there is one, and otherwise says to run `--install`.
 
 **The corpus folder serves itself.** `--emit-vscode-config` copies
 `mcp_server.py` beside the index and writes every path in `.vscode/mcp.json`
 relative to the workspace folder. A config that names this checkout by path
 works on one machine, and a corpus in a synced folder is opened on several;
-the server is one standard-library file, so shipping it with the index costs
-nothing and needs only Python on the other machine. Later builds of the index
+the server is one file, so shipping it with the index costs nothing, and
+`--install` fetches what it needs on the other machine. Later builds of the index
 the copy serves (the default `mcp-index.sqlite3`, or the one `.vscode/mcp.json`
 opens with the copy) refresh it, which also keeps the server and the index it
 reads on the same schema. Any other index (`--out` a scratch or candidate path,

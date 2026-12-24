@@ -6,13 +6,14 @@ import os
 import re
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _support import WS, run, handmade_document, load_script, edition_reference_fixture, LONG_ENTRY  # noqa: E402
+from _support import PY, SCRIPTS, WS, WireClient, run, handmade_document, load_script, edition_reference_fixture, LONG_ENTRY  # noqa: E402
 
 
 class ServerTest(unittest.TestCase):
@@ -180,6 +181,49 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("SKIP", r.stdout,
                          "the index has no entities, so the identifier probes never ran")
 
+
+    def test_10b_what_is_not_a_request_does_not_take_the_server_down(self):
+        """The server is one process: a line that killed it left every later
+        request unanswered. Nothing but protocol may reach stdout either, so
+        the next line read is the next request's reply."""
+        client = WireClient(WS.index())
+        try:
+            self.assertTrue(client.hello()["result"]["serverInfo"]["name"])
+            for line in ("[1,2]", '"ping"', "42", "{not json", ""):
+                client.send(line)
+                reply = client.call("ping")
+                self.assertEqual((reply["id"], reply["result"]), (client.next_id, {}), f"after {line!r}")
+            bad = client.call("tools/list", [1])
+            self.assertEqual((bad["id"], "error" in bad), (client.next_id, True))
+            unknown = client.call("tools/call", {"name": "nope", "arguments": {}})
+            self.assertEqual(unknown["error"]["code"], -32602)
+            self.assertIn("nope", unknown["error"]["message"])
+            self.assertEqual(client.call("ping")["result"], {})
+        finally:
+            client.close()
+
+    def test_10c_the_sdk_requirement_is_written_the_same_everywhere(self):
+        """mcp_server.py is copied out of this repo, so it says for itself which
+        SDK it needs: to a person, and to uv in its script block."""
+        server = load_script("mcp_server")
+        source = (SCRIPTS / "mcp_server.py").read_text(encoding="utf-8")
+        self.assertIn(f'# dependencies = ["{server.SDK_REQUIREMENT}", "pymupdf"]', source)
+        self.assertIn(f'--upgrade "{server.SDK_REQUIREMENT}"', server.__doc__)
+        self.assertIn(server.SDK_REQUIREMENT, (SCRIPTS / "requirements.txt").read_text(encoding="utf-8").splitlines())
+
+    def test_10d_without_the_sdk_the_server_says_what_to_do(self):
+        """A corpus folder opened on a machine that has Python and not the SDK.
+        -S -I leaves this interpreter only its standard library."""
+        home = self.tmp / "no-sdk-home"
+        home.mkdir()
+        r = subprocess.run([PY, "-S", "-I", str(SCRIPTS / "mcp_server.py"), "--db", str(WS.index())],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           env={**os.environ, "HOME": str(home), "USERPROFILE": str(home)},
+                           stdin=subprocess.DEVNULL, timeout=60)
+        self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
+        self.assertIn("--install", r.stderr)
+        self.assertIn(load_script("mcp_server").SDK_REQUIREMENT, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
     def test_36_front_matter_is_a_whole_heading(self):
         """is_noise took any heading that began with a front-matter word, so
@@ -877,11 +921,10 @@ class ServerTest(unittest.TestCase):
 
     def served(self, db: Path, log=None):
         """The server over stdio, with $PDF_TO_RAG_LOG set to `log` or not at all."""
-        smoke = load_script("mcp_smoke_test")
         env = {k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_LOG"}
         if log is not None:
             env["PDF_TO_RAG_LOG"] = str(log)
-        return smoke.Client(db, env=env)
+        return WireClient(db, env=env)
 
     @staticmethod
     def answer(reply: dict) -> str:
@@ -895,7 +938,7 @@ class ServerTest(unittest.TestCase):
         quiet = self.tmp / "unset" / "calls.jsonl"
         client = self.served(db)
         try:
-            client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+            client.hello()
             self.assertFalse(client.call("tools/call", {"name": "search_docs", "arguments": {
                 "query": "torque the bolts"}})["result"]["isError"])
         finally:
@@ -906,9 +949,7 @@ class ServerTest(unittest.TestCase):
         long_text = "x" * 5000
         client = self.served(db, log)
         try:
-            client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                       "clientInfo": {"name": "usage-test", "version": "1"}})
-            client.notify("notifications/initialized")
+            client.hello("usage-test")
             found = self.answer(client.call("tools/call", {"name": "search_docs", "arguments": {
                 "query": "torque the bolts evenly", "limit": 3}}))
             ids = [int(n) for n in re.findall(r"section_id: (\d+)", found)]
@@ -959,7 +1000,7 @@ class ServerTest(unittest.TestCase):
         blocked.mkdir()                       # a folder, so the file cannot be opened
         client = self.served(db, blocked)
         try:
-            client.call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}})
+            client.hello()
             for _ in range(2):
                 reply = client.call("tools/call", {"name": "search_docs", "arguments": {"query": "torque the bolts"}})
                 self.assertFalse(reply["result"]["isError"], reply)

@@ -92,6 +92,7 @@ import editions  # noqa: E402
 from _common import utf8_console  # noqa: E402
 
 try:
+    import mcp_types  # noqa: F401 -- the MCP SDK (2.x), which the smoke test drives the new index with
     import pymupdf
 except ImportError:
     sys.exit("Missing dependency. Run: pip install -r scripts/requirements.txt")

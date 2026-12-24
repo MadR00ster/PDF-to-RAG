@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -379,6 +380,59 @@ def load_script(name: str):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+HELLO = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "tests", "version": "1"}}
+
+
+class WireClient:
+    """The server over stdio, spoken to in raw lines, as an editor on an older
+    protocol version sends them. mcp_smoke_test.py uses the SDK's client; this
+    one shares no code with the server, so it sees what is really on the wire
+    and can send what a proper client would not."""
+
+    def __init__(self, db: Path, env: dict | None = None):
+        env = env if env is not None else {k: v for k, v in os.environ.items() if k != "PDF_TO_RAG_LOG"}
+        self.proc = subprocess.Popen(
+            [PY, str(SCRIPTS / "mcp_server.py"), "--db", str(db)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", bufsize=1, env=env)
+        self.next_id = 0
+
+    def send(self, line: str) -> None:
+        self.proc.stdin.write(line + "\n")
+        self.proc.stdin.flush()
+
+    def read(self) -> dict:
+        line = self.proc.stdout.readline()
+        if not line:
+            raise RuntimeError(f"server closed the connection\n{self.proc.stderr.read()}")
+        return json.loads(line)
+
+    def call(self, method: str, params: dict | None = None) -> dict:
+        self.next_id += 1
+        self.send(json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method,
+                              **({"params": params} if params is not None else {})}))
+        return self.read()
+
+    def notify(self, method: str) -> None:
+        self.send(json.dumps({"jsonrpc": "2.0", "method": method}))
+
+    def hello(self, name: str = "tests") -> dict:
+        """The handshake, in full: the reply to `initialize`."""
+        reply = self.call("initialize", {**HELLO, "clientInfo": {"name": name, "version": "1"}})
+        self.notify("notifications/initialized")
+        return reply
+
+    def close(self) -> None:
+        self.proc.stdin.close()
+        try:
+            self.proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        for pipe in (self.proc.stdout, self.proc.stderr):
+            pipe.close()
 
 
 class Workspace:

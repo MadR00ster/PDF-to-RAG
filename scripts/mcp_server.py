@@ -1,11 +1,29 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["mcp>=2.4.1,<3", "pymupdf"]
+# ///
 """
 Serve a converted corpus to an editor over MCP.
 
-Speaks JSON-RPC 2.0 over stdio (newline-delimited), which is what VS Code,
-Claude Code, Cursor and other MCP clients use for local servers. Standard
-library only: point a client at `python scripts/mcp_server.py --db <index>`
-and it works -- no packages, no API key, no network.
+To use it in VS Code (GitHub Copilot) and Copilot CLI, in every workspace, run
+
+  python mcp_server.py --install              # the copy beside an index
+  python scripts/mcp_server.py --install --db <corpus>/mcp-index.sqlite3
+
+It puts what the server needs in a private Python environment, checks that the
+server answers, and registers it. --install --upgrade moves it to the newest MCP
+SDK; --uninstall takes the registration out. Any other MCP client can start
+`python mcp_server.py --db <index>` over stdio. No API key; the network is used
+only while installing.
+
+The protocol is the official MCP Python SDK's (the `mcp` package): messages,
+version negotiation, stdio and Streamable HTTP. This file holds the tools and
+what they read. Which protocol versions are spoken is therefore the installed
+SDK's doing, and upgrading it is how the server follows the standard. Without
+--install, for the Python that runs this file:
+
+  python -m pip install --upgrade "mcp>=2.4.1,<3"
 
 Queries the SQLite index that `build_search_db.py` writes. That index is a
 snapshot, so rebuild it after changing the corpus.
@@ -14,7 +32,7 @@ snapshot, so rebuild it after changing the corpus.
   python scripts/mcp_server.py --db <corpus>/mcp-index.sqlite3
 
 To serve several people from one machine, listen over HTTP instead (MCP
-Streamable HTTP: one endpoint, POST /mcp, a JSON-RPC message in and out):
+Streamable HTTP, on /mcp, with no sessions):
 
   python scripts/mcp_server.py --db <index> --http 127.0.0.1:8765
   PDF_TO_RAG_TOKEN=<token> python scripts/mcp_server.py --db <index> --http 0.0.0.0:8765
@@ -24,8 +42,7 @@ Every request must carry `Authorization: Bearer <token>` when a token is set,
 from $PDF_TO_RAG_TOKEN or the lines of --token-file; GET /health reports the
 index. Listening on anything but a loopback address without a token is
 refused. There is no TLS here: put a reverse proxy in front of anything that
-leaves the machine. Each request thread reads the index through a connection
-of its own. After build_search_db.py or update_corpus.py replaces the index,
+leaves the machine. Each call reads the index through a connection of its own. After build_search_db.py or update_corpus.py replaces the index,
 restart the server, which holds the old file open until then.
 
 Tools:
@@ -53,8 +70,9 @@ when, which tool, the arguments, the sections returned, how many characters
 and how long. Over HTTP each line also carries `token_id`, the first eight hex
 characters of the SHA-256 of the bearer token the call came with: it tells one
 token's calls from another's and cannot be turned back into the token. Over
-HTTP the line's `client` is the name that token's latest `initialize` gave. It
-is off unless set. `triage_log.py` turns what people asked
+HTTP the line's `client` is the name the request gave or, from a client on a
+protocol version that names itself only in `initialize`, the one that token's
+latest `initialize` gave. It is off unless set. `triage_log.py` turns what people asked
 into test questions.
 """
 from __future__ import annotations
@@ -66,30 +84,37 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
+import shutil
 import socket
 import sqlite3
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
 import unicodedata
 from collections import Counter
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import NamedTuple
 
-SERVER_VERSION = "1.1.0"
-PROTOCOL_VERSION = "2025-06-18"
-KNOWN_PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18")
+SERVER_VERSION = "1.2.0"
+# The SDK that speaks the protocol. Capped below the next major version, which
+# may rename what this file calls; within the cap a newer SDK is a drop-in.
+# Also in scripts/requirements.txt and the script block at the top of this
+# file; a test holds the three together.
+SDK_REQUIREMENT = "mcp>=2.4.1,<3"
+MIN_PYTHON = (3, 11)            # the SDK's own floor
+MIN_PYTHON_TEXT = "3.11"
 
-# MCP is UTF-8, but a Windows console defaults to a legacy code page that
-# cannot encode the "™" and "›" these documents are full of -- every response
-# carrying one would die on encode. Windows text mode would also turn the
-# framing newline into \r\n.
+# A Windows console defaults to a legacy code page that cannot encode the "™"
+# and "›" these documents are full of, and the log on stderr quotes them. (The
+# SDK sets up the protocol's own streams.)
 for _stream in (sys.stdin, sys.stdout, sys.stderr):
     try:
         _stream.reconfigure(encoding="utf-8", newline="\n", errors="replace")
@@ -178,29 +203,26 @@ def log(msg: str) -> None:
 # (the section ids the call returned, in order), refs (the same sections as
 # [collection, slug, file], which survive an index rebuild when ids do not),
 # chars (text returned), ms (latency), error, and client when the client said
-# who it was (over HTTP, the name its token's latest `initialize` gave), and
-# token_id over HTTP when a token is required (see token_id()).
+# who it was (see client_name()), and token_id over HTTP when a token is required (see token_id()).
 # Nothing is ever written to stdout; a log that cannot be written
 # is dropped with one note on stderr and the server goes on answering.
 CALL_LOG_ENV = "PDF_TO_RAG_LOG"
 CALL_LOG_ARG_CHARS = 2_000
 CALL_LOG: Path | None = None
-# One line at a time: over HTTP every request is a thread, and appends from several
+# One line at a time: every call runs on a worker thread, and appends from several
 # threads, each opening the file itself, can lose or tear lines on Windows.
 CALL_LOG_LOCK = threading.Lock()
-# What the call in flight has done, kept for the thread it is on. Over HTTP each
-# request is a thread of its own, so one call must not see another's sections,
-# clear them, or be given the name of a client that never made it (a request
-# that is not the `initialize` has no name to give). On stdio there is one thread.
+# What the call in flight has done and who made it, kept for the worker thread it
+# is on: one call must not see another's sections, clear them, or be given the
+# name of a client that never made it. call_tool() sets it afresh for each call.
 CALL_STATE = threading.local()
-# Over HTTP only `initialize` carries the client's name, and each request is a
-# thread of its own, so the name would be gone by the call that is logged. A
-# token tells one client from another (see token_id()), so the name is kept per
-# token_id: the latest `initialize` that came with that token. One token shared
-# by two clients names whichever said hello last; a server restarted since the
-# client's `initialize` has no name until it says hello again.
+# Protocol versions before 2026-07-28 name the client only in `initialize`, and
+# over HTTP no session ties a later call to it. A token tells one client from
+# another (see token_id()), so the name is kept per token_id: the latest
+# `initialize` that came with that token. One token shared by two clients names
+# whichever said hello last; a server restarted since the client's `initialize`
+# has no name until it says hello again.
 CLIENT_BY_TOKEN: dict[str, str] = {}
-CLIENT_BY_TOKEN_LOCK = threading.Lock()
 
 
 def token_id(token: bytes) -> str:
@@ -264,13 +286,7 @@ def record_call(name: str, args, content: list[dict], is_error: bool, started: f
         who = getattr(CALL_STATE, "token_id", None)
         if who:
             entry["token_id"] = who
-            # The name is the token's own: this thread's `client` may have
-            # been left by an earlier request on a connection that has since
-            # changed tokens.
-            with CLIENT_BY_TOKEN_LOCK:
-                client = CLIENT_BY_TOKEN.get(who)
-        else:
-            client = getattr(CALL_STATE, "client", None)
+        client = getattr(CALL_STATE, "client", None)
         if client:
             entry["client"] = client
         line = json.dumps(entry, ensure_ascii=False, default=str) + "\n"
@@ -293,9 +309,9 @@ STALE_RECHECK = 30.0
 class Corpus:
     def __init__(self, db_path: Path):
         self.db_path = db_path
-        # One read-only connection per thread: stdio is one thread, an HTTP
-        # server is one per request. A connection is never shared, so no two
-        # requests wait on each other's statements. What is worked out once
+        # One read-only connection per thread, and calls run on worker threads. A
+        # connection is never shared, so no two calls wait on each other's
+        # statements. What is worked out once
         # below (the root, the flags, the document table) is the same for
         # every thread, so two threads finding it out together is harmless.
         self._local = threading.local()
@@ -327,9 +343,9 @@ class Corpus:
     def release(self) -> None:
         """Close this thread's connection, if it has one. A thread that opens
         one and ends without this leaves it to the garbage collector: the file
-        stays open until then, and Python says so (ResourceWarning). Over HTTP
-        every connection is such a thread, so the handler calls this when its
-        connection ends."""
+        stays open until then, and Python says so (ResourceWarning). The
+        server's worker threads come and go, so on_worker() calls this after
+        each piece of work."""
         conn = self._db
         self._local.db = None
         if conn is not None:
@@ -2038,7 +2054,7 @@ def tool_get_page_image(args: dict) -> list[dict]:
     if not 1 <= page_no <= (row["page_count"] or 0):
         raise ValueError(f"`page` must be between 1 and {row['page_count']} for {slug}.")
     try:
-        import pymupdf  # optional: everything else here is standard library
+        import pymupdf  # optional: only this tool needs it
     except ImportError:
         raise ValueError("Rendering pages needs PyMuPDF in the server's Python: pip install pymupdf. "
                          "get_figure works without it.") from None
@@ -2649,9 +2665,8 @@ def build_tools() -> list[dict]:
         },
     ]
     for tool in tools:
-        # Every tool only reads, and none reaches beyond the corpus. Clients that
-        # follow MCP 2025-06-18 use these to skip a confirmation prompt; older
-        # ones ignore the fields.
+        # Every tool only reads, and none reaches beyond the corpus. Clients use
+        # these to skip a confirmation prompt.
         tool["title"] = TOOL_TITLES[tool["name"]]
         tool["annotations"] = {"readOnlyHint": True, "openWorldHint": False}
     return tools
@@ -2671,61 +2686,32 @@ HANDLERS = {
 }
 
 
-class MethodNotFound(Exception):
-    pass
+def instructions() -> str:
+    """What a client is told about this server when it connects."""
+    try:
+        docs = CORPUS.db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
+        scope = f"{docs} document(s) converted from PDF"
+    except Exception:
+        scope = "a converted PDF corpus"
+    return (
+        f"Authoritative documentation for {CORPUS.name} ({scope}). Answer questions "
+        "about it from these tools rather than from memory, and cite the document, its "
+        "version and the page you used. A manual may be here in several editions: answers "
+        "come from its current one unless you name another with `document` and `version`, "
+        "and `compare_versions` says what changed between two. When a section lists "
+        "figures, look at the ones that matter with get_figure rather than guessing what "
+        "a diagram shows."
+    )
 
 
-def handle_request(method: str, params: dict) -> dict:
-    if method == "initialize":
-        asked = params.get("protocolVersion")
-        client = params.get("clientInfo")
-        if isinstance(client, dict) and isinstance(client.get("name"), str):
-            CALL_STATE.client = client["name"][:80]
-            who = getattr(CALL_STATE, "token_id", None)
-            if who:
-                with CLIENT_BY_TOKEN_LOCK:
-                    CLIENT_BY_TOKEN[who] = CALL_STATE.client
-        try:
-            docs = CORPUS.db.execute("SELECT COUNT(*) AS n FROM documents").fetchone()["n"]
-            scope = f"{docs} document(s) converted from PDF"
-        except Exception:
-            scope = "a converted PDF corpus"
-        return {
-            "protocolVersion": asked if asked in KNOWN_PROTOCOLS else PROTOCOL_VERSION,
-            "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": f"{CORPUS.name}-docs", "version": SERVER_VERSION},
-            "instructions": (
-                f"Authoritative documentation for {CORPUS.name} ({scope}). Answer questions "
-                "about it from these tools rather than from memory, and cite the document, its "
-                "version and the page you used. A manual may be here in several editions: answers "
-                "come from its current one unless you name another with `document` and `version`, "
-                "and `compare_versions` says what changed between two. When a section lists "
-                "figures, look at the ones that matter with get_figure rather than guessing what "
-                "a diagram shows."
-            ),
-        }
-    if method == "ping":
-        return {}
-    if method == "tools/list":
-        return {"tools": build_tools()}
-    if method == "resources/list":
-        return {"resources": []}
-    if method == "prompts/list":
-        return {"prompts": []}
-    if method == "tools/call":
-        return call_tool(params)
-    raise MethodNotFound(method)
-
-
-def call_tool(params: dict) -> dict:
-    name = params.get("name")
-    handler = HANDLERS.get(name)
-    if handler is None:
-        raise MethodNotFound(f"tool '{name}'")
+def call_tool(name: str, args: dict, client: str | None = None, who: str | None = None) -> tuple[list[dict], bool]:
+    """Run one tool on this thread and log the call: (content blocks, whether
+    it failed). `client` and `who` (a token_id) are for the log."""
+    CALL_STATE.client, CALL_STATE.token_id = client, who
     returned().clear()
     started = time.perf_counter()
     try:
-        result, is_error = handler(params.get("arguments") or {}), False
+        result, is_error = HANDLERS[name](args), False
     except (CorpusMissing, ValueError) as exc:
         result, is_error = str(exc), True
     except Exception:
@@ -2733,8 +2719,8 @@ def call_tool(params: dict) -> dict:
         result, is_error = f"{name} failed unexpectedly; see the server log for the traceback.", True
     # Text tools return a string; image tools return their content blocks.
     content = result if isinstance(result, list) else [{"type": "text", "text": result}]
-    record_call(name, params.get("arguments"), content, is_error, started)
-    return {"content": content, "isError": is_error}
+    record_call(name, args, content, is_error, started)
+    return content, is_error
 
 
 def resolve_db(explicit: str | None) -> Path:
@@ -2757,45 +2743,110 @@ def resolve_db(explicit: str | None) -> Path:
     return Path.cwd().resolve() / "mcp-index.sqlite3"
 
 
-def process_message(msg) -> dict | None:
-    """One decoded JSON-RPC message in; the response to send, or None where
-    there is nothing to send (a notification, or a reply to something we
-    never asked). Stdio and HTTP both end up here, so they answer alike."""
-    if not isinstance(msg, dict):
-        # A batch, a bare string, a number. The next request still has to
-        # be answered, and this one is told why it was not.
-        return {"jsonrpc": "2.0", "id": None, "error": {
-            "code": -32600, "message": "Invalid Request: expected one JSON-RPC object (batches are not supported)"}}
-    req_id, method = msg.get("id"), msg.get("method")
-    if method is None:
-        return None  # a response to something we sent; we send no requests
-    params = msg.get("params")
-    if params is not None and not isinstance(params, dict):
-        if req_id is None:
-            return None
-        return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "Invalid params: expected an object"}}
+# ----------------------------------------------------------------------
+# The protocol: everything below that touches it goes through the MCP SDK,
+# which is imported only here, so that the scripts that import this file for
+# its search (eval_search.py, triage_log.py) run without it.
+
+def require_sdk() -> None:
+    """Exit with what to do, on stderr where an editor shows it, rather than
+    with a traceback."""
     try:
-        response = {"jsonrpc": "2.0", "id": req_id, "result": handle_request(method, params or {})}
-    except MethodNotFound as exc:
-        response = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": f"Method not found: {exc}"}}
-    except Exception as exc:
-        log(traceback.format_exc())
-        response = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32603, "message": str(exc)}}
-    return None if req_id is None else response  # a notification is acknowledged by silence
+        import mcp_types  # noqa: F401 -- a package of its own since SDK 2.0, so 1.x is caught here too
+        from mcp.server import Server  # noqa: F401
+    except ImportError as exc:
+        sys.exit(f"mcp_server.py needs the MCP Python SDK, version 2 ({exc}). Set it up once on this machine with\n"
+                 f"  \"{sys.executable}\" \"{Path(__file__).resolve()}\" --install\n"
+                 f"or install it for this Python ({MIN_PYTHON_TEXT} or later; this is "
+                 f"{sys.version_info[0]}.{sys.version_info[1]}):\n"
+                 f"  \"{sys.executable}\" -m pip install --upgrade \"{SDK_REQUIREMENT}\"")
+
+
+async def on_worker(work, *args):
+    """Run blocking work (SQLite, rendering a page) on a worker thread, so that
+    other requests are answered meanwhile, and close the index connection the
+    thread opened."""
+    import anyio.to_thread
+    corpus = CORPUS
+
+    def run():
+        try:
+            return work(*args)
+        finally:
+            corpus.release()
+    return await anyio.to_thread.run_sync(run)
+
+
+def request_token_id(ctx) -> str | None:
+    """The token_id HttpGuard noted on the HTTP request behind this message."""
+    return ctx.request.scope.get(TOKEN_ID_KEY) if ctx.request is not None else None
+
+
+def client_name(ctx) -> str | None:
+    """Who is calling, for the call log: the name that came with the request
+    or its connection, else the one its token's latest `initialize` gave."""
+    params = ctx.session.client_params
+    if params is not None:
+        return params.client_info.name[:80]
+    return CLIENT_BY_TOKEN.get(request_token_id(ctx))
+
+
+async def remember_client(ctx, call_next):
+    """SDK middleware: keep the name an `initialize` gives (see CLIENT_BY_TOKEN)."""
+    result = await call_next(ctx)
+    who = request_token_id(ctx)
+    if ctx.method == "initialize" and who:
+        CLIENT_BY_TOKEN[who] = ctx.params["clientInfo"]["name"][:80]        # validated by call_next
+    return result
+
+
+def build_server():
+    """The SDK server: this corpus's tools, whichever transport carries them."""
+    import mcp_types as types
+    from mcp import MCPError
+    from mcp.server import Server
+
+    async def list_tools(ctx, params) -> types.ListToolsResult:
+        return types.ListToolsResult(tools=[types.Tool.model_validate(t) for t in await on_worker(build_tools)])
+
+    async def run_tool(ctx, params) -> types.CallToolResult:
+        if params.name not in HANDLERS:
+            raise MCPError(types.INVALID_PARAMS, f"Unknown tool: {params.name}")
+        content, is_error = await on_worker(call_tool, params.name, params.arguments or {},
+                                            client_name(ctx), request_token_id(ctx))
+        return types.CallToolResult.model_validate({"content": content, "isError": is_error})
+
+    about = instructions()          # first: opening the index is what gives CORPUS its name
+    CORPUS.release()
+    server = Server(
+        f"{CORPUS.name}-docs", version=SERVER_VERSION, instructions=about,
+        on_list_tools=list_tools, on_call_tool=run_tool,
+        # No tool here asks for an argument to be repeated in an HTTP header.
+        # Saying so spares each call a tools/list of its own to find out.
+        get_tool_input_schema=lambda name: None)
+    server.middleware.append(remember_client)
+    return server
+
+
+async def serve_stdio() -> None:
+    from mcp.server.stdio import stdio_server
+
+    server = build_server()
+    async with stdio_server() as (read, write):
+        await server.run(read, write, server.create_initialization_options())
 
 
 # ----------------------------------------------------------------------
-# HTTP: MCP's Streamable HTTP transport, the part a request/response server
-# needs. One endpoint takes a POSTed JSON-RPC message and answers with JSON, or
-# with 202 and no body where the message needs no answer. It opens no event
-# stream (a GET is refused with 405, which the transport allows) and keeps no
-# session, so any request can go to any thread, or to another process.
+# HTTP: the SDK's Streamable HTTP app, without sessions, so any request can go
+# to any process. Around it is what is this server's own: static bearer tokens,
+# one origin check for every route, and GET /health.
 
 HTTP_PATH = "/mcp"
 HEALTH_PATH = "/health"
 HTTP_MAX_BODY = 2 * 1024 * 1024
 TOKEN_ENV = "PDF_TO_RAG_TOKEN"
 MIN_TOKEN_CHARS = 16
+TOKEN_ID_KEY = "pdf_to_rag.token_id"        # where HttpGuard leaves it in the ASGI scope
 
 
 def load_tokens(token_file: str | None) -> list[str]:
@@ -2854,141 +2905,99 @@ def health() -> tuple[int, dict]:
     }
 
 
-class McpHandler(BaseHTTPRequestHandler):
-    """One request. `tokens` and `origins` are set on a subclass by serve_http."""
+class HttpGuard:
+    """ASGI middleware in front of every route: the bearer token, then the
+    Origin, and a line on stderr for each request."""
 
-    protocol_version = "HTTP/1.1"
-    server_version = "pdf-to-rag-mcp"
-    timeout = 60            # seconds a client may stall mid-request before its thread is let go
-    tokens: tuple[bytes, ...] = ()
-    token_ids: tuple[str, ...] = ()           # token_id() of each in `tokens`, in order
-    origins: frozenset = frozenset()
+    def __init__(self, app, tokens: list[str], origins: list[str]):
+        self.app = app
+        self.tokens = [(t.encode("utf-8"), token_id(t.encode("utf-8"))) for t in tokens]
+        self.origins = frozenset(origins)
 
-    def log_message(self, format, *args):           # noqa: A002 -- the base class's name
-        log(f"{self.client_address[0]} {format % args}")
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":             # start-up and shutdown
+            return await self.app(scope, receive, send)
 
-    def finish(self) -> None:
-        """The client's connection is over, and with it this thread: let go of
-        the index connection the thread opened."""
-        try:
-            super().finish()
-        finally:
-            CORPUS.release()
+        async def logged_send(message) -> None:
+            if message["type"] == "http.response.start":
+                peer = (scope.get("client") or ("-",))[0]
+                log(f"{peer} \"{scope['method']} {scope['path']}\" {message['status']}")
+            await send(message)
 
-    def drain_body(self) -> None:
-        """Read and drop a request body that is about to be refused unread.
-        Closing a connection with the client's body still in flight resets it
-        (on Windows before the client has read the reply). A body too large to
-        drain is left, and that client gets the reset."""
-        length = self.headers.get("Content-Length", "")
-        if length.isdigit() and 0 < int(length) <= HTTP_MAX_BODY:
-            try:
-                self.rfile.read(int(length))
-            except OSError:
-                pass
+        refusal = self.refusal(scope)
+        if refusal is None:
+            return await self.app(scope, receive, logged_send)
+        await self.drain(scope, receive)
+        await refusal(scope, receive, logged_send)
 
-    def reply(self, status: int, body=None, headers=(), close: bool = False) -> None:
-        if close:
-            self.drain_body()
-        data = b"" if body is None else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        if body is not None:
-            self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        for key, value in headers:
-            self.send_header(key, value)
-        if close:
-            self.send_header("Connection", "close")
-            self.close_connection = True
-        self.end_headers()
-        self.wfile.write(data)
+    def refusal(self, scope):
+        """The response that turns this request away, or None to let it in."""
+        from starlette.datastructures import Headers
+        from starlette.responses import JSONResponse
 
-    def allowed(self) -> bool:
-        """The bearer token, then the Origin. Answers the request itself if not."""
-        # A connection can carry several requests on one thread, so who made
-        # this one is set every time, and is nobody when no token is required.
-        CALL_STATE.token_id = None
+        headers = Headers(scope=scope)
         if self.tokens:
-            scheme, _, supplied = self.headers.get("Authorization", "").partition(" ")
+            scheme, _, supplied = headers.get("Authorization", "").partition(" ")
             given = supplied.strip().encode("utf-8", "replace")
             who = None
-            for token, label in zip(self.tokens, self.token_ids):
+            for token, label in self.tokens:
                 if hmac.compare_digest(given, token):
                     who = label
             if scheme.lower() != "bearer" or who is None:
-                self.reply(401, {"error": "a valid bearer token is required"},
-                           [("WWW-Authenticate", 'Bearer realm="pdf-to-rag"')], close=True)
-                return False
-            CALL_STATE.token_id = who
+                return JSONResponse({"error": "a valid bearer token is required"}, 401,
+                                    {"WWW-Authenticate": 'Bearer realm="pdf-to-rag"', "Connection": "close"})
+            scope[TOKEN_ID_KEY] = who
         # A page in a browser can reach a server on the loopback address, and the
         # transport asks servers to refuse such a request. Clients that are not
         # browsers send no Origin.
-        origin = self.headers.get("Origin")
+        origin = headers.get("Origin")
         if origin is not None and origin not in self.origins:
-            self.reply(403, {"error": f"origin {origin} is not allowed (see --allow-origin)"}, close=True)
-            return False
-        return True
+            return JSONResponse({"error": f"origin {origin} is not allowed (see --allow-origin)"}, 403,
+                                {"Connection": "close"})
+        return None
 
-    def route(self) -> str:
-        return self.path.split("?", 1)[0]
+    @staticmethod
+    async def drain(scope, receive) -> None:
+        """Read and drop the body of a request that is about to be refused.
+        Closing a connection with the client's body still in flight resets it
+        (on Windows before the client has read the reply). A body that is too
+        large or too slow is left, and that client gets the reset."""
+        import anyio
+        from starlette.datastructures import Headers
 
-    def do_GET(self) -> None:
-        if not self.allowed():
+        length = Headers(scope=scope).get("Content-Length", "")
+        if not length.isdigit() or not 0 < int(length) <= HTTP_MAX_BODY:
             return
-        if self.route() == HEALTH_PATH:
-            try:
-                status, body = health()
-            except Exception as exc:
-                log(traceback.format_exc())
-                status, body = 500, {"status": "error", "detail": str(exc)}
-            self.reply(status, body)
-        elif self.route() == HTTP_PATH:
-            self.reply(405, {"error": "this server does not open an event stream; POST a message"},
-                       [("Allow", "POST")])
-        else:
-            self.reply(404, {"error": "not found"})
+        with anyio.move_on_after(5):
+            while (await receive()).get("more_body"):
+                pass
 
-    def do_DELETE(self) -> None:
-        if not self.allowed():
-            return
-        if self.route() == HTTP_PATH:
-            self.reply(405, {"error": "there are no sessions to end"}, [("Allow", "POST")])
-        else:
-            self.reply(404, {"error": "not found"})
 
-    def do_POST(self) -> None:
-        if not self.allowed():
-            return
-        if self.route() != HTTP_PATH:
-            return self.reply(404, {"error": "not found"}, close=True)
-        # Refusals before the body is read close the connection: the body is
-        # still on the wire, and would be read as the start of the next request.
-        if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
-            return self.reply(415, {"error": "Content-Type must be application/json"}, close=True)
-        length = self.headers.get("Content-Length", "")
-        if not length.isdigit():
-            return self.reply(411, {"error": "Content-Length is required"}, close=True)
-        if int(length) > HTTP_MAX_BODY:
-            return self.reply(413, {"error": f"a message is at most {HTTP_MAX_BODY:,} bytes"}, close=True)
+def http_app(tokens: list[str], origins: list[str]) -> HttpGuard:
+    from mcp.server.transport_security import TransportSecuritySettings
+    from starlette.responses import JSONResponse
+    from starlette.routing import Route
+
+    async def health_page(request) -> JSONResponse:
         try:
-            msg = json.loads(self.rfile.read(int(length)).decode("utf-8"))
-        except ValueError:
-            return self.reply(400, {"jsonrpc": "2.0", "id": None,
-                                    "error": {"code": -32700, "message": "Parse error: not JSON"}})
-        # The header is checked once the message is read: `initialize` is where
-        # the version is negotiated, and its reply names the one this server speaks.
-        protocol = self.headers.get("MCP-Protocol-Version")
-        negotiating = isinstance(msg, dict) and msg.get("method") == "initialize"
-        if protocol and protocol not in KNOWN_PROTOCOLS and not negotiating:
-            return self.reply(400, {"error": f"unsupported MCP-Protocol-Version {protocol}"})
-        response = process_message(msg)
-        if response is None:
-            self.reply(202)
-        else:
-            self.reply(200 if isinstance(msg, dict) else 400, response)
+            status, body = await on_worker(health)
+        except Exception as exc:
+            log(traceback.format_exc())
+            status, body = 500, {"status": "error", "detail": str(exc)}
+        return JSONResponse(body, status)
+
+    app = build_server().streamable_http_app(
+        streamable_http_path=HTTP_PATH, stateless_http=True, json_response=True, max_request_body_size=HTTP_MAX_BODY,
+        # HttpGuard has checked the Origin, for this route and the others; the Host
+        # is whatever name the reverse proxy in front goes by.
+        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        custom_starlette_routes=[Route(HEALTH_PATH, health_page, methods=["GET"])])
+    return HttpGuard(app, tokens, origins)
 
 
 def serve_http(spec: str, tokens: list[str], origins: list[str]) -> int:
+    import uvicorn
+
     try:
         host, port = split_host_port(spec)
     except ValueError as exc:
@@ -2998,26 +3007,20 @@ def serve_http(spec: str, tokens: list[str], origins: list[str]) -> int:
         print(f"Refusing to listen on {host or 'every interface'} without a token: anyone who can reach the port "
               f"could read the documentation. Set ${TOKEN_ENV}, or pass --token-file.", file=sys.stderr)
         return 2
-    handler = type("Handler", (McpHandler,), {"tokens": tuple(t.encode("utf-8") for t in tokens),
-                                               "token_ids": tuple(token_id(t.encode("utf-8")) for t in tokens),
-                                               "origins": frozenset(origins)})
-    server_class = type("Server", (ThreadingHTTPServer,), {
-        "address_family": socket.AF_INET6 if ":" in host else socket.AF_INET, "daemon_threads": True})
     try:
-        httpd = server_class((host, port), handler)
+        # Opened here, not by uvicorn, so that port 0 can be reported below.
+        listener = socket.create_server((host, port), family=socket.AF_INET6 if ":" in host else socket.AF_INET)
     except OSError as exc:
         print(f"Cannot listen on {spec}: {exc}", file=sys.stderr)
         return 2
-    bound = httpd.server_address[1]
     shown = f"[{host}]" if ":" in host else (host or "0.0.0.0")
-    log(f"listening on http://{shown}:{bound}{HTTP_PATH} "
-        + ("(bearer token required)" if tokens else "(NO TOKEN: any process on this machine can read the documentation)"))
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        httpd.server_close()
+    with listener:
+        app = http_app(tokens, origins)
+        log(f"listening on http://{shown}:{listener.getsockname()[1]}{HTTP_PATH} "
+            + ("(bearer token required)" if tokens
+               else "(NO TOKEN: any process on this machine can read the documentation)"))
+        uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, server_header=False, ws="none")).run(
+            sockets=[listener])
     return 0
 
 
@@ -3036,6 +3039,215 @@ def client_configs(url: str, name: str) -> str:
             f"# Cursor: .cursor/mcp.json (start Cursor with {TOKEN_ENV} set)\n{json.dumps(cursor, indent=2)}\n")
 
 
+# ----------------------------------------------------------------------
+# --install: from a corpus folder to a working server in VS Code. Standard
+# library only, because it runs before the SDK is there.
+#
+# VS Code's Copilot and Copilot CLI read one user-level file, and it holds for
+# every workspace. The entry written there names a Python that has the SDK: one
+# in an environment of this script's own, shared by every corpus, so neither the
+# PATH nor what is installed in the user's Python matters. An environment is
+# never changed once made. A server that is running holds its files open, and on
+# Windows pip would fail halfway through replacing them; an upgrade makes a new
+# environment beside it and points the entries there.
+
+ENVS = Path.home() / ".pdf-to-rag"
+
+# Run by an environment's Python: exits 0 if it can run the server.
+ENV_CHECK = """
+import sys
+from importlib.metadata import version
+from pip._vendor.packaging.requirements import Requirement
+import mcp_types, mcp.server
+sys.exit(version("mcp") not in Requirement(sys.argv[1]).specifier)
+"""
+# Run by an environment's Python: connects as an editor would, through the entry.
+ENTRY_CHECK = """
+import json, sys
+import anyio
+from importlib.metadata import version
+from mcp import Client, StdioServerParameters
+
+async def main():
+    entry = json.loads(sys.argv[1])
+    server = StdioServerParameters(command=entry["command"], args=entry["args"], env=entry.get("env"))
+    async with Client(server, read_timeout_seconds=60) as client:
+        tools = (await client.list_tools()).tools
+        print(f"{len(tools)} tools, MCP {client.protocol_version}, SDK {version('mcp')}")
+
+anyio.run(main)
+"""
+
+
+def env_python(env: Path) -> Path:
+    return env / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def find_env() -> Path | None:
+    """The Python of the newest environment that can run the server. One whose
+    base Python has since been removed or replaced cannot, and is passed over."""
+    envs = [e for e in ENVS.glob("env-*") if e.name[4:].isdigit()]
+    for env in sorted(envs, key=lambda e: int(e.name[4:]), reverse=True):
+        python = env_python(env)
+        try:
+            if subprocess.run([str(python), "-c", ENV_CHECK, SDK_REQUIREMENT], capture_output=True,
+                              stdin=subprocess.DEVNULL, timeout=120).returncode == 0:
+                return python
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return None
+
+
+def make_env() -> Path:
+    """A new environment with the newest SDK the requirement allows, and PyMuPDF."""
+    ENVS.mkdir(parents=True, exist_ok=True)
+    env = ENVS / f"env-{max([int(e.name[4:]) for e in ENVS.glob('env-*') if e.name[4:].isdigit()], default=0) + 1}"
+    python = env_python(env)
+    pip = [str(python), "-m", "pip", "install", "--quiet", "--disable-pip-version-check"]
+    print(f"Making a Python environment for the server in {env} ...", flush=True)
+    try:
+        if subprocess.run([sys.executable, "-m", "venv", str(env)]).returncode:
+            raise ValueError("Python could not make a virtual environment. On Debian or Ubuntu, install the "
+                             f"python{sys.version_info[0]}.{sys.version_info[1]}-venv package and run this again.")
+        if subprocess.run([*pip, SDK_REQUIREMENT]).returncode:
+            raise ValueError(f"pip could not install {SDK_REQUIREMENT}; its message is above.")
+    except BaseException:
+        shutil.rmtree(env, ignore_errors=True)
+        raise
+    if subprocess.run([*pip, "pymupdf"]).returncode:
+        print("PyMuPDF could not be installed. Everything works without it except get_page_image.")
+    return python
+
+
+def copilot_config() -> Path:
+    home = os.environ.get("COPILOT_HOME", "").strip()
+    return (Path(home).expanduser() if home else Path.home() / ".copilot") / "mcp-config.json"
+
+
+def read_config(path: Path) -> dict:
+    """The config, with an `mcpServers` object. Anything else is refused: the
+    file is the user's, and holds their other servers."""
+    if not path.exists():
+        return {"mcpServers": {}}
+    try:
+        config = json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError as exc:
+        raise ValueError(f"{path} is not valid JSON ({exc}). Mend it, then run this again; it was not changed.")
+    if not isinstance(config, dict) or not isinstance(config.setdefault("mcpServers", {}), dict):
+        raise ValueError(f"{path} does not hold an `mcpServers` object. It was not changed.")
+    return config
+
+
+def write_config(path: Path, config: dict) -> None:
+    """Replace the file whole, so that no reader or crash meets half of it. Kept
+    as private as it was, a new one readable by its owner only: entries can hold
+    credentials. A symlink (a dotfiles folder) stays one."""
+    path = Path(os.path.realpath(path))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name, suffix=".tmp")
+    try:
+        with open(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+        if path.exists():
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def entries_for(servers: dict, db: Path) -> list[str]:
+    """The names of the entries that serve this index."""
+    def same(arg) -> bool:
+        return os.path.normcase(os.path.realpath(str(arg))) == os.path.normcase(os.path.realpath(db))
+    names = []
+    for name, entry in servers.items():
+        args = entry.get("args") if isinstance(entry, dict) else None
+        if isinstance(args, list) and "--db" in args[:-1] and same(args[args.index("--db") + 1]):
+            names.append(name)
+    return names
+
+
+def install(db: Path, upgrade: bool) -> int:
+    if sys.version_info < MIN_PYTHON:
+        raise ValueError(f"The MCP SDK needs Python {MIN_PYTHON_TEXT} or later, and this is "
+                         f"{sys.version_info[0]}.{sys.version_info[1]}. Run this with a newer one.")
+    if not db.is_file():
+        raise ValueError(f"There is no index at {db}. Give its path with --db.")
+    path = copilot_config()
+    servers = read_config(path)["mcpServers"]       # a file that cannot be used is found before anything is made
+    python = str((None if upgrade else find_env()) or make_env())
+
+    mine = entries_for(servers, db)
+    if mine:
+        name = mine[0]
+    else:
+        base = name = (re.sub(r"[^A-Za-z0-9]+", "-", db.parent.name).strip("-") or "pdf") + "-docs"
+        n = 2
+        while name in servers:
+            name, n = f"{base}-{n}", n + 1
+    # What else an existing entry holds stays: `env` is where the call log is
+    # switched on, `tools` where some are switched off.
+    entry = {"tools": ["*"], **servers.get(name, {}), "type": "stdio", "command": python,
+             "args": [str(Path(__file__).resolve()), "--db", str(db)]}
+    r = subprocess.run([python, "-c", ENTRY_CHECK, json.dumps(entry)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    if r.returncode:
+        raise ValueError(f"The server did not answer, so nothing was registered:\n{r.stderr.strip()[-2000:]}")
+
+    config = read_config(path)                      # again: making an environment takes a while
+    config["mcpServers"][name] = entry
+    if upgrade:
+        # The other corpora's entries use the same environments.
+        for other in config["mcpServers"].values():
+            command = other.get("command") if isinstance(other, dict) else None
+            if isinstance(command, str) and ENVS in Path(command).parents:
+                other["command"] = python
+    write_config(path, config)
+    print(f"The server answers: {r.stdout.strip()}.\n"
+          f"Registered as `{name}` in {path}\n\n"
+          "VS Code (GitHub Copilot) and Copilot CLI have it from their next session, in every workspace. In VS Code,\n"
+          "`Chat: Open Customizations` > MCP Servers lists it. They read that file on the machine they run on: for a\n"
+          "Remote, WSL or Dev Container window, run this there.\n"
+          "Newer MCP SDK: --install --upgrade. Remove: --uninstall.")
+    if upgrade:
+        old = [str(e) for e in sorted(ENVS.glob("env-*")) if env_python(e) != Path(python)]
+        if old:
+            print("No longer used, once running servers have been restarted; delete when you like: " + ", ".join(old))
+    return 0
+
+
+def uninstall(db: Path) -> int:
+    path = copilot_config()
+    config = read_config(path)
+    names = entries_for(config["mcpServers"], db)
+    if not names:
+        print(f"{path} has no entry for {db}. Nothing was changed.")
+        return 0
+    for name in names:
+        del config["mcpServers"][name]
+    write_config(path, config)
+    print(f"Removed {', '.join(f'`{n}`' for n in names)} from {path}. The Python environments in {ENVS} are shared by "
+          "every corpus and were left; delete that folder once none is installed.")
+    return 0
+
+
+def hand_over() -> int | None:
+    """Where this Python has no SDK but --install has been run on this machine,
+    run in that environment instead: a config that just says `python`, such as a
+    corpus's .vscode/mcp.json, then works too. None if there is nothing to do."""
+    from importlib.util import find_spec
+    if find_spec("mcp_types") or ENVS in Path(sys.prefix).parents:
+        return None
+    python = find_env()
+    if python is None:
+        return None
+    command = [str(python), str(Path(__file__).resolve()), *sys.argv[1:]]
+    if os.name == "nt":                 # exec there starts a second process and ends this one, which the editor watches
+        return subprocess.run(command).returncode
+    os.execv(command[0], command)
+
+
 def main() -> int:
     global CORPUS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -3048,12 +3260,29 @@ def main() -> int:
     ap.add_argument("--print-client-config", metavar="URL",
                     help="print VS Code and Cursor settings for a server at URL, and exit")
     ap.add_argument("--name", default="docs", help="the server's name in --print-client-config (default: docs)")
+    ap.add_argument("--install", action="store_true",
+                    help="set this server up for VS Code (GitHub Copilot) and Copilot CLI on this machine, and exit")
+    ap.add_argument("--upgrade", action="store_true", help="with --install: move to the newest MCP SDK")
+    ap.add_argument("--uninstall", action="store_true", help="undo --install for this index, and exit")
     args = ap.parse_args()
+    if args.upgrade and not args.install:
+        ap.error("--upgrade goes with --install")
 
+    if args.install or args.uninstall:
+        try:
+            db = resolve_db(args.db)
+            return install(db, args.upgrade) if args.install else uninstall(db)
+        except (ValueError, OSError) as exc:
+            print(exc, file=sys.stderr)
+            return 2
     if args.print_client_config:
         print(client_configs(args.print_client_config, args.name))
         return 0
 
+    code = hand_over()
+    if code is not None:
+        return code
+    require_sdk()
     CORPUS = Corpus(resolve_db(args.db))
     configure_call_log()
     if CORPUS.available:
@@ -3061,6 +3290,8 @@ def main() -> int:
     else:
         log(f"warning: no index at {CORPUS.db_path} -- run build_search_db.py")
 
+    # The SDK and uvicorn report through logging: to stderr, as log() does.
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING, format="[%(name)s] %(levelname)s: %(message)s")
     if args.http:
         try:
             tokens = load_tokens(args.token_file)
@@ -3069,25 +3300,8 @@ def main() -> int:
             return 2
         return serve_http(args.http, tokens, args.allow_origin)
 
-    stdout = sys.stdout
-    while True:
-        # readline(), not `for line in stdin`: iteration read-aheads can hold a
-        # request in the buffer while the client waits for its response.
-        raw = sys.stdin.readline()
-        if not raw:
-            break  # client closed stdin: shut down
-        line = raw.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except json.JSONDecodeError:
-            log(f"ignoring non-JSON input: {line[:120]!r}")
-            continue
-        response = process_message(msg)
-        if response is not None:
-            stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
-            stdout.flush()
+    import anyio
+    anyio.run(serve_stdio)
     return 0
 
 

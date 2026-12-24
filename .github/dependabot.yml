@@ -1,0 +1,10 @@
+# requirements.txt gives ranges, and CI installs the newest release in each. So
+# this opens a pull request only when a release falls outside one: the next
+# major version of the MCP SDK, say. mcp_server.py names its requirement too, and
+# a test fails until both agree.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /scripts
+    schedule:
+      interval: weekly

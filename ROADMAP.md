@@ -73,7 +73,7 @@ VS Code / Cursor  --HTTPS + bearer token-->  reverse proxy (TLS)
   one generation call. That widens the choice of models the Gaudi plugin
   supports.
 - **The default stays as it is.** Without `--http` the server is stdio; without
-  a model URL `ask_docs` is not listed. No packages, no network, no key.
+  a model URL `ask_docs` is not listed. No network, no key.
 - **If the model is down or slow, `ask_docs` returns the passages instead**, so
   the server degrades to content feeding rather than failing.
 - **No embedding index.** Measured and rejected; see
@@ -90,7 +90,7 @@ installing.
 | service | needs |
 |---|---|
 | model server (vLLM) | a Gaudi card, Linux, Intel's Gaudi software stack |
-| MCP server | CPU only. Python 3 with SQLite FTS5, and the corpus on disk |
+| MCP server | CPU only. Python 3.11 or later with SQLite FTS5 and the MCP SDK, and the corpus on disk |
 | reverse proxy | TLS and sign-in, on the corporate network |
 
 Only the model server needs the accelerator. The MCP server and proxy run on
@@ -149,7 +149,7 @@ hundreds of GB depending on the models tried.
 - **Model server:** Intel's vLLM plugin image from `vault.habana.ai`, started
   with Docker Compose. It serves the OpenAI-compatible API `ask_docs` calls.
 - **MCP server:** a container or a system service running `mcp_server.py
-  --http`. Standard library, plus PyMuPDF for `get_page_image`.
+  --http`, with the MCP SDK, plus PyMuPDF for `get_page_image`.
 - **Reverse proxy:** whatever the company already runs for internal TLS.
 
 The plugin validates a fixed list of models, including Llama (8B, 70B, 405B),
@@ -207,7 +207,7 @@ shared, one place to look when it breaks.
 
 - [x] `--http <host:port>` mode in `mcp_server.py`: MCP Streamable HTTP on one
       endpoint, JSON-RPC in, JSON out. stdio remains the default.
-      Done: `POST /mcp`, standard library only (`ThreadingHTTPServer`). It
+      Done: `POST /mcp`, by the MCP Python SDK under uvicorn. It
       answers each message with JSON, or 202 where none is owed; a GET is
       refused with 405 (no event stream), and no session is kept. A request
       from a browser (one with an `Origin`) is refused unless `--allow-origin`
@@ -226,10 +226,9 @@ shared, one place to look when it breaks.
       its per-call state is per thread, so concurrent HTTP calls log their own
       sections, and each HTTP line carries `token_id`: the first eight hex
       characters of the SHA-256 of the bearer token (stable, and no way back to
-      the token). A token per person therefore tells people apart. The client's
-      name only the `initialize` request carries, and remembering it needs a
-      session this server deliberately does not keep, so an HTTP line has no
-      `client`. Revisit only if a way appears that keeps the server stateless.
+      the token). A token per person therefore tells people apart. From MCP
+      2026-07-28 every request names its client; for older ones the name is the
+      one that token's latest `initialize` gave.
 - [x] Health endpoint reporting index path, document count and coverage.
       Done: `GET /health`, 200 with `status` ok or degraded (partial or stale
       index), 503 with no index.

@@ -44,8 +44,39 @@ read when a question names the release in use. A manual whose cover says
 ## What the MCP server does
 
 `scripts/mcp_server.py` serves the index to VS Code, Cursor, Claude Code or any
-other MCP client over stdio. It uses the standard library only: no packages, no
-API key, no network.
+other MCP client over stdio. The protocol is the official
+[MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)'s, so the
+server speaks whatever versions the installed SDK does, the newest and the
+older ones clients still use. No API key, and no network once installed.
+
+### Install it in VS Code
+
+Once the index is built, run this on the machine you use VS Code on:
+
+```bash
+python my-corpus/mcp_server.py --install
+```
+
+There is no JSON to edit. It needs Python 3.11 or later, and it:
+
+1. makes a private Python environment in `~/.pdf-to-rag/` with the MCP SDK and
+   PyMuPDF in it, leaving your own Python alone;
+2. starts the server from there and checks that it answers;
+3. registers it in `~/.copilot/mcp-config.json` (or `$COPILOT_HOME`), which
+   GitHub Copilot in VS Code and Copilot CLI read, for every workspace. Your
+   other servers there are left as they are.
+
+A teammate handed the corpus folder runs the same command on their machine. For
+a Remote, WSL or Dev Container window, run it there, not on your desktop.
+
+| | |
+|---|---|
+| move to the newest MCP SDK | `python my-corpus/mcp_server.py --install --upgrade` |
+| remove it | `python my-corpus/mcp_server.py --uninstall` |
+| index somewhere else | add `--db <index>` |
+
+An upgrade makes a new environment, points every corpus installed this way at
+it, and names the old one so that you can delete it.
 
 | tool | returns |
 |---|---|
@@ -65,7 +96,7 @@ that writes the answer itself is planned, not built: see
 [ROADMAP.md](ROADMAP.md).
 
 **For several people on one machine,** it can listen over HTTP (MCP's
-Streamable HTTP, standard library only) instead of being started by each editor:
+Streamable HTTP) instead of being started by each editor:
 
 ```bash
 PDF_TO_RAG_TOKEN=<token> python scripts/mcp_server.py --db my-corpus/mcp-index.sqlite3 --http 0.0.0.0:8765
@@ -77,9 +108,9 @@ Every request, `GET /health` included, needs `Authorization: Bearer <token>`
 when a token is set (from `$PDF_TO_RAG_TOKEN`, or one per line of `--token-file`;
 16 characters at least). It refuses to listen beyond the loopback address
 without one, refuses a browser's cross-origin requests unless `--allow-origin`
-names them, and gives each request thread its own read-only database
-connection. It has no TLS: put a reverse proxy in front. It holds the index
-file open, so restart it after `update_corpus.py` replaces the index.
+names them, and gives each call its own read-only database connection. It has
+no TLS, and no time limit on a client that sends its request slowly: put a
+reverse proxy in front. Restart it after `update_corpus.py` replaces the index.
 
 To find out how it does on what people really ask, start it with
 `PDF_TO_RAG_LOG=<file>` in its environment (the `env` block of `.vscode/mcp.json`
@@ -119,6 +150,8 @@ does. Choose Settings > Developer > Edit Config. It opens
 - `env` is optional; `PDF_TO_RAG_LOG` is the call log described above.
 - If `python` is not on the PATH the app sees, give the full path to
   `python.exe` as the `command`.
+- That Python needs the MCP SDK, unless `mcp_server.py --install` has been run
+  on this machine: the server then uses the environment that made.
 - Quit the app completely, the tray icon included, and open it again. The
   server then appears under the `+` menu at the bottom of the chat box
   (Connectors). If it does not, `%APPDATA%\Claude\logs\mcp-server-my-corpus.log`
@@ -150,7 +183,7 @@ article before relying on it.
 
 ## Quick start
 
-Needs Python 3.10 or later: pymupdf4llm 1.28 requires it.
+Needs Python 3.11 or later: the MCP SDK requires it.
 
 ```bash
 pip install -r scripts/requirements.txt
@@ -162,6 +195,7 @@ Put the PDFs in `new_docs/` inside a collection folder inside a corpus folder
 ```bash
 python scripts/update_corpus.py my-corpus --dry-run
 python scripts/update_corpus.py my-corpus --emit-vscode-config
+python my-corpus/mcp_server.py --install      # use it in VS Code
 ```
 
 The first command prints the plan and changes nothing. The second converts
@@ -234,8 +268,11 @@ python scripts/corpus_status.py my-corpus
 
 The first command also copies `mcp_server.py` into `my-corpus/` and writes
 `my-corpus/.vscode/mcp.json` with paths relative to that folder, so the corpus
-can be synced to another machine and served there with nothing but Python. For
-another client, register the command `python my-corpus/mcp_server.py` as a
+can be synced to another machine and served there. Run
+`python my-corpus/mcp_server.py --install` once on each machine ("Install it in
+VS Code" above); the `.vscode/mcp.json` serves VS Code versions from before
+Copilot had a configuration file of its own, and only while the corpus is the
+open folder. For another client, register the command `python my-corpus/mcp_server.py` as a
 stdio server; it reads the index beside it. The index is a snapshot: rebuild it
 after any conversion, which also refreshes the server copy.
 
@@ -347,11 +384,12 @@ python tests/run_each.py                   # every test alone, in its own proces
 ```
 
 Plain `unittest`, one file per area: converters, server, figures, checker,
-editions, logs, update, `check_script` and HTTP. The fixture PDFs are generated
+editions, logs, update, `check_script`, HTTP and `--install`. The fixture PDFs are generated
 with a known table of contents, so nothing is checked in. Run it before
 changing a converter.
-GitHub Actions runs it on Linux and Windows, with Python 3.10 and 3.13,
-on every push.
+GitHub Actions runs it on Linux and Windows, with Python 3.11 and 3.13,
+on every push, and once a week against the newest packages, so an MCP SDK
+release that breaks something shows up without one.
 
 ## Licence
 
