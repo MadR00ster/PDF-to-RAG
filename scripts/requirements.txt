@@ -1,6 +1,6 @@
 # 2.0 on PyPI is an empty package that installs no PyMuPDF, and nothing here is
 # measured on a 2.x release: hold to the 1.x line the benchmarks were run on.
-pymupdf4llm>=1.28,<2
+pymupdf4llm>=2.3,<3
 # The MCP server's protocol, and all of it: mcp_server.py defines tools, the SDK
 # speaks to clients. Any 2.x release is a drop-in, so upgrading this is how the
 # server gets new protocol versions; 3 is for a person to look at (Dependabot
