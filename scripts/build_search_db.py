@@ -63,6 +63,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import editions  # noqa: E402
+import provenance  # noqa: E402
 from _common import scripts_commit, slugify as common_slugify, utf8_console  # noqa: E402
 
 DEFAULT_DB_NAME = "mcp-index.sqlite3"
@@ -618,6 +619,10 @@ def build(root: Path, out_path: Path, stats_only: bool = False, figure_text: boo
         # Which checkout of these scripts wrote the index, for STATUS.md and
         # for telling two indexes of one corpus apart. "" without git.
         ("code_commit", scripts_commit()),
+        # The release in the repo's VERSION file, and whether the scripts had
+        # uncommitted changes ("1", "0", or "" where that cannot be told).
+        ("code_version", provenance.code_version()),
+        ("code_dirty", {True: "1", False: "0"}.get(provenance.code_dirty(), "")),
     ):
         db.execute("INSERT INTO meta (key, value) VALUES (?,?)", (k, v))
 
@@ -861,6 +866,11 @@ def main() -> int:
     # index refreshes it: the same test as for the server copy, and for the
     # same reason. A scratch build, or update_corpus.py's candidate beside the
     # live index, would put a page on disk describing an index nobody serves.
+    if built and copy_serves(root, out_path):
+        # The same test decides whether this build goes into the corpus's own
+        # history (corpus.json, made here for a corpus that has none) and the
+        # registry of corpora on this machine: a build of the index it serves.
+        provenance.record_event(root, "index", Path(__file__).name, provenance.index_summary(out_path))
     if built and not args.no_status and copy_serves(root, out_path):
         write_status(root, out_path)
     return code

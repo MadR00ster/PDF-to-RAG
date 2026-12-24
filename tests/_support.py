@@ -73,6 +73,16 @@ for _s in (sys.stdout, sys.stderr):
         pass
 
 
+# The scripts keep a registry of the corpora they build, in the home folder
+# of whoever runs them, and corpus.py makes corpora under it. A test run must
+# reach neither: every script the tests start inherits these, and each test
+# process gets a registry of its own.
+_STATE = Path(tempfile.mkdtemp(prefix="pdf-to-rag-state-"))
+atexit.register(shutil.rmtree, _STATE, ignore_errors=True)
+os.environ["PDF_TO_RAG_REGISTRY"] = str(_STATE / "corpora.json")
+os.environ["PDF_TO_RAG_CORPORA"] = str(_STATE / "corpora")
+
+
 def run(script: str, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([PY, str(SCRIPTS / script), *args],
                           capture_output=True, text=True, encoding="utf-8", errors="replace")

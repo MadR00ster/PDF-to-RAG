@@ -82,7 +82,10 @@
         "extractor": {"type": "string"},
         "extractor_version": {"type": "string"},
         "converted_at": {"type": "string"},
-        "owns_breadcrumbs": {"type": "boolean", "description": "the chunk breadcrumbs came from the TOC chain at conversion; enrich_chunks.py leaves them alone"}
+        "owns_breadcrumbs": {"type": "boolean", "description": "the chunk breadcrumbs came from the TOC chain at conversion; enrich_chunks.py leaves them alone"},
+        "code_version": {"type": "string", "description": "the release of these scripts that converted the document, from the repo's VERSION file; \"\" where unknown. Absent from documents converted before the scripts had one"},
+        "code_commit": {"type": "string", "description": "the short git commit of that checkout; \"\" without git"},
+        "code_dirty": {"type": ["boolean", "null"], "description": "whether the scripts had uncommitted changes; null where that could not be told"}
       }
     }
   }
