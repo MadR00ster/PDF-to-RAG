@@ -425,6 +425,17 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("has no index yet", r.stderr)
 
+    def test_63t_search_answers_in_the_terminal_from_the_index_the_server_reads(self):
+        out = self.first.ok("corpus.py", "search", "demo", "cloud", "sync")
+        self.assertIn('result(s) for "cloud sync"', out)
+        self.assertIn("Cloud Sync", out)
+        self.assertIn("No matches", self.first.ok("corpus.py", "search", "demo", "zzzunknownword"))
+        empty = self.machine("t63t-empty")
+        empty.ok("corpus.py", "new", "blank")
+        r = empty.run("corpus.py", "search", "blank", "anything")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("has no index yet", r.stderr)
+
     # ------------------------------------------------------------- provenance
 
     def test_63r_releases_order_by_number_and_unknown_is_not_guessed(self):

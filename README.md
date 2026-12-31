@@ -43,6 +43,179 @@ one of them per manual (the newest unless you pin another), and the rest are
 read when a question names the release in use. A manual whose cover says
 "2023.1 and later" answers for the releases after it too.
 
+## Quick start
+
+Needs Python 3.11 or later: the MCP SDK requires it.
+
+```bash
+pip install -r scripts/requirements.txt
+```
+
+Make a corpus, put the PDFs in the `new_docs/` folder it prints, then build it
+and set it up in VS Code:
+
+```bash
+python scripts/corpus.py new my-corpus --collection vendor
+python scripts/corpus.py update my-corpus -- --dry-run
+python scripts/corpus.py update my-corpus
+python scripts/corpus.py search my-corpus "a command name or a question"
+python scripts/corpus.py install my-corpus
+```
+
+Run them from this repo's folder. `search` prints what the index returns for a
+question, so you can see the corpus answer before any editor is set up.
+[GUIDE.md](GUIDE.md) walks through each of these: what a good run prints, what
+to do when a PDF is held, adding a newer release, removing a document.
+
+`new` makes the corpus under `~/pdf-to-rag/corpora/`, outside this checkout,
+and `update` runs `update_corpus.py` on it by name ("Managing corpora" below);
+what follows the bare `--` is passed on to that script.
+A corpus anywhere else works the same by path: put the PDFs in `new_docs/`
+inside a collection folder inside a corpus folder
+(`my-corpus/vendor/new_docs/`), then run the commands below. Its first build
+registers it under its folder's name, so give the folder a name no other
+corpus has: every command that takes a name also takes a path, and needs one
+when two corpora share a name.
+
+```bash
+python scripts/update_corpus.py my-corpus --dry-run
+python scripts/update_corpus.py my-corpus --emit-vscode-config
+python my-corpus/mcp_server.py --install      # use it in VS Code
+```
+
+The first command prints the plan and changes nothing. The second converts
+every waiting PDF, checks the new documents, and builds the search index. It
+replaces the old index only if the new one passes the smoke test. Run it again
+whenever new PDFs arrive. With `--questions eval/questions.jsonl` it also
+refuses a new index that scores lower on those questions than the old one
+(`--accept-regression` takes it anyway). Each step is printed as the command it
+runs, and a report on one screen ends the run.
+
+It stops instead of guessing. A PDF it cannot decide about stays in
+`new_docs/`, and the report says what it needs: a title the PDF does not
+confirm, a mixed or unclear document shape, or a prose manual given
+`convert_docling.py` while Docling is not installed. Prose goes through
+`convert_manual.py` unless told otherwise; `--prose-converter convert_docling`
+(or `"converter"` in `--titles`) names the fallback for a document the light
+path fails `check_corpus.py --strict` on. Give those decisions in a JSON file
+passed with `--titles` and run it again:
+
+```json
+{"guide.pdf": "Widget User Guide",
+ "commands.pdf": {"title": "Widget Command Reference", "command_level": 2}}
+```
+
+The keys are the PDFs' filenames. `command_level` is how deep in the PDF's
+bookmarks a reference's entries sit (1 is the top level); give it only when
+the report says the level is in doubt, with the level the report lists.
+`shape`, `version`, `doc_id` and `converter` go in the same way.
+
+A failing check stops the run before the index is touched. It never replaces
+or deletes a converted document. `python scripts/update_corpus.py --help` has
+the rest.
+
+### The same, step by step
+
+The command above runs these scripts in this order. Run them yourself to
+watch or redo one step. The paths here are written as if `my-corpus/` were in
+the current folder; give the real path to yours. For each PDF:
+
+```bash
+python scripts/pick_extractor.py my-corpus/vendor/new_docs/*.pdf
+```
+
+That reports whether a document is prose or a reference (one entry per command,
+part, error code or design rule) and names the converter to use:
+
+```bash
+python scripts/convert_manual.py my-corpus/vendor/new_docs/guide.pdf --title "Widget User Guide"
+python scripts/convert_manual.py my-corpus/vendor/new_docs/commands.pdf --title "Widget Command Reference"
+```
+
+`pick_extractor.py` may name `rebuild_reference.py` for a reference:
+`convert_manual.py` runs that same conversion when the document is one. Each
+converter writes `my-corpus/vendor/docs/<slug>/` and then moves the PDF to
+`my-corpus/vendor/source/`, and prints the slug: the PDF's filename, with the
+version from its cover added when it has one (`guide-2025-1`).
+
+Then, for the collection:
+
+```bash
+python scripts/enrich_chunks.py my-corpus/vendor --only guide
+python scripts/extract_figures.py my-corpus/vendor
+python scripts/ocr_figures.py my-corpus/vendor
+python scripts/build_index.py my-corpus/vendor
+python scripts/check_corpus.py my-corpus/vendor
+```
+
+`enrich_chunks.py` is for prose documents only, and `--only` takes the slug.
+`ocr_figures.py` needs Tesseract's language data and stops without it; skip
+that step if you have none, as `update_corpus.py` does. `check_corpus.py` is read-only and should print no
+`FAIL` lines.
+
+Build the search index and connect an editor:
+
+```bash
+python scripts/build_search_db.py --root my-corpus --emit-vscode-config
+python scripts/mcp_smoke_test.py --db my-corpus/mcp-index.sqlite3
+python scripts/corpus_status.py my-corpus
+```
+
+The first command also copies `mcp_server.py` into `my-corpus/` and writes
+`my-corpus/.vscode/mcp.json` with paths relative to that folder, so the corpus
+can be synced to another machine and served there. Run
+`python my-corpus/mcp_server.py --install` once on each machine ("Install it in
+VS Code" below); the `.vscode/mcp.json` serves VS Code versions from before
+Copilot had a configuration file of its own, and only while the corpus is the
+open folder. For another client, register the command `python my-corpus/mcp_server.py` as a
+stdio server; it reads the index beside it. The index is a snapshot: rebuild it
+after any conversion, which also refreshes the server copy.
+
+`STATUS.md` at the corpus root is a generated page for someone who opens the
+folder on another host, or a teammate, and has no tools to run. Per collection
+it has a table with one row per document (version, current or superseded,
+converter, chunks, share of chunks with pages, figures, the checker's status),
+what is waiting (PDFs in `new_docs/`, PDFs set aside in `superseded.json`, PDFs
+no document accounts for), the search index (when and from which scripts release and commit
+it was built, its search flags, and whether it is **stale**: a manifest newer
+than it, or a document on disk it lacks or one it holds that is gone), and the
+checker's failures and warnings. It holds relative paths only and is sorted, so
+a run on an unchanged corpus leaves the file untouched. `update_corpus.py`
+rewrites it as the last step of every real run, including one that stopped or
+holds PDFs; `build_search_db.py` rewrites it after writing the index the corpus
+serves (never for a scratch build or `update_corpus.py`'s candidate;
+`--no-status` skips it). `corpus_status.py <corpus>` runs it alone, `--pdf`
+samples PDF content too, and `--eval-result run.json` (from `eval_search.py
+--json`) adds the scores, which appear nowhere else on the page. Do not edit it.
+
+`convert_manual.py` puts a page range on every chunk of a prose manual, and is
+the default for prose: with `enrich_chunks.py` it passed `check_corpus.py
+--strict` on five of five manuals where `convert_docling.py` passed two
+(`references/retrieval-measurement.md`, "Docling against the prose path").
+`convert_docling.py` is the fallback for a document the light path fails
+`--strict` on: it adds breadcrumbs anchored to the PDF's table of contents,
+each with a confidence. It needs Docling, a multi-gigabyte install that is
+deliberately left out of `requirements.txt`: `pip install docling`.
+
+To add a newer release of a manual later, drop its PDF in `new_docs/` and
+convert it the same way. It becomes the edition search answers from; the older
+one stays answerable by version. The two are editions of one manual only if
+they get the same `doc_id`, which is the filename without its version:
+`guide_2024.1.pdf` and `guide_2025.1.pdf` both give `guide`, `guide-new.pdf`
+does not. The dry run shows each PDF's `doc_id`; set it with `"doc_id"` in
+`--titles`, or `--doc-id` on the converter. To keep answering from the older release, pin
+it in `my-corpus/vendor/current_versions.json`:
+
+```json
+{"guide": "2025.1"}
+```
+
+`python scripts/editions.py status my-corpus` shows every manual, its editions
+and which one is current. Rebuild the index after changing a pin.
+
+[SKILL.md](SKILL.md) has the full workflow, the reasons behind each step, and
+what to do when the input is not a flat folder of PDFs.
+
 ## What the MCP server does
 
 `scripts/mcp_server.py` serves the index to VS Code, Cursor, Claude Code or any
@@ -56,8 +229,12 @@ older ones clients still use. No API key, and no network once installed.
 Once the index is built, run this on the machine you use VS Code on:
 
 ```bash
-python my-corpus/mcp_server.py --install
+python scripts/corpus.py install my-corpus
 ```
+
+That copies `mcp_server.py` beside the index if it is not there and runs
+`python my-corpus/mcp_server.py --install`, which is the command to use on a
+machine that has the corpus folder and not this repo.
 
 There is no JSON to edit. It needs Python 3.11 or later, and it:
 
@@ -183,155 +360,6 @@ tried against claude.ai. Check Anthropic's current
 [custom connector](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
 article before relying on it.
 
-## Quick start
-
-Needs Python 3.11 or later: the MCP SDK requires it.
-
-```bash
-pip install -r scripts/requirements.txt
-```
-
-Make a corpus, put the PDFs in the `new_docs/` folder it prints, then build it
-and set it up in VS Code:
-
-```bash
-python scripts/corpus.py new my-corpus --collection vendor
-python scripts/corpus.py update my-corpus -- --dry-run
-python scripts/corpus.py update my-corpus
-python scripts/corpus.py install my-corpus
-```
-
-`new` makes the corpus under `~/pdf-to-rag/corpora/`, outside this checkout,
-and `update` runs `update_corpus.py` on it by name ("Managing corpora" below).
-A corpus anywhere else works the same by path: put the PDFs in `new_docs/`
-inside a collection folder inside a corpus folder
-(`my-corpus/vendor/new_docs/`), then:
-
-```bash
-python scripts/update_corpus.py my-corpus --dry-run
-python scripts/update_corpus.py my-corpus --emit-vscode-config
-python my-corpus/mcp_server.py --install      # use it in VS Code
-```
-
-The first command prints the plan and changes nothing. The second converts
-every waiting PDF, checks the new documents, and builds the search index. It
-replaces the old index only if the new one passes the smoke test. Run it again
-whenever new PDFs arrive. With `--questions eval/questions.jsonl` it also
-refuses a new index that scores lower on those questions than the old one
-(`--accept-regression` takes it anyway). Each step is printed as the command it
-runs, and a report on one screen ends the run.
-
-It stops instead of guessing. A PDF it cannot decide about stays in
-`new_docs/`, and the report says what it needs: a title the PDF does not
-confirm, a mixed or unclear document shape, or a prose manual given
-`convert_docling.py` while Docling is not installed. Prose goes through
-`convert_manual.py` unless told otherwise; `--prose-converter convert_docling`
-(or `"converter"` in `--titles`) names the fallback for a document the light
-path fails `check_corpus.py --strict` on. Give those decisions in a JSON file
-passed with `--titles` and run it again:
-
-```json
-{"guide.pdf": "Widget User Guide",
- "commands.pdf": {"title": "Widget Command Reference", "command_level": 2}}
-```
-
-A failing check stops the run before the index is touched. It never replaces
-or deletes a converted document. `python scripts/update_corpus.py --help` has
-the rest.
-
-### The same, step by step
-
-The command above runs these scripts in this order. Run them yourself to
-watch or redo one step. For each PDF:
-
-```bash
-python scripts/pick_extractor.py my-corpus/vendor/new_docs/*.pdf
-```
-
-That reports whether a document is prose or a reference (one entry per command,
-part, error code or design rule) and names the converter to use:
-
-```bash
-python scripts/convert_manual.py my-corpus/vendor/new_docs/guide.pdf --title "Widget User Guide"
-python scripts/convert_manual.py my-corpus/vendor/new_docs/commands.pdf --title "Widget Command Reference"
-```
-
-Each converter writes `my-corpus/vendor/docs/<slug>/` and then moves the PDF to
-`my-corpus/vendor/source/`.
-
-Then, for the collection:
-
-```bash
-python scripts/enrich_chunks.py my-corpus/vendor --only guide
-python scripts/extract_figures.py my-corpus/vendor
-python scripts/ocr_figures.py my-corpus/vendor
-python scripts/build_index.py my-corpus/vendor
-python scripts/check_corpus.py my-corpus/vendor
-```
-
-`enrich_chunks.py` is for prose documents only. `ocr_figures.py` needs
-Tesseract's language data. `check_corpus.py` is read-only and should print no
-`FAIL` lines.
-
-Build the search index and connect an editor:
-
-```bash
-python scripts/build_search_db.py --root my-corpus --emit-vscode-config
-python scripts/mcp_smoke_test.py --db my-corpus/mcp-index.sqlite3
-python scripts/corpus_status.py my-corpus
-```
-
-The first command also copies `mcp_server.py` into `my-corpus/` and writes
-`my-corpus/.vscode/mcp.json` with paths relative to that folder, so the corpus
-can be synced to another machine and served there. Run
-`python my-corpus/mcp_server.py --install` once on each machine ("Install it in
-VS Code" above); the `.vscode/mcp.json` serves VS Code versions from before
-Copilot had a configuration file of its own, and only while the corpus is the
-open folder. For another client, register the command `python my-corpus/mcp_server.py` as a
-stdio server; it reads the index beside it. The index is a snapshot: rebuild it
-after any conversion, which also refreshes the server copy.
-
-`STATUS.md` at the corpus root is a generated page for someone who opens the
-folder on another host, or a teammate, and has no tools to run. Per collection
-it has a table with one row per document (version, current or superseded,
-converter, chunks, share of chunks with pages, figures, the checker's status),
-what is waiting (PDFs in `new_docs/`, PDFs set aside in `superseded.json`, PDFs
-no document accounts for), the search index (when and from which scripts release and commit
-it was built, its search flags, and whether it is **stale**: a manifest newer
-than it, or a document on disk it lacks or one it holds that is gone), and the
-checker's failures and warnings. It holds relative paths only and is sorted, so
-a run on an unchanged corpus leaves the file untouched. `update_corpus.py`
-rewrites it as the last step of every real run, including one that stopped or
-holds PDFs; `build_search_db.py` rewrites it after writing the index the corpus
-serves (never for a scratch build or `update_corpus.py`'s candidate;
-`--no-status` skips it). `corpus_status.py <corpus>` runs it alone, `--pdf`
-samples PDF content too, and `--eval-result run.json` (from `eval_search.py
---json`) adds the scores, which appear nowhere else on the page. Do not edit it.
-
-`convert_manual.py` puts a page range on every chunk of a prose manual, and is
-the default for prose: with `enrich_chunks.py` it passed `check_corpus.py
---strict` on five of five manuals where `convert_docling.py` passed two
-(`references/retrieval-measurement.md`, "Docling against the prose path").
-`convert_docling.py` is the fallback for a document the light path fails
-`--strict` on: it adds breadcrumbs anchored to the PDF's table of contents,
-each with a confidence. It needs Docling, a multi-gigabyte install that is
-deliberately left out of `requirements.txt`: `pip install docling`.
-
-To add a newer release of a manual later, drop its PDF in `new_docs/` and
-convert it the same way. It becomes the edition search answers from; the older
-one stays answerable by version. To keep answering from the older release, pin
-it in `my-corpus/vendor/current_versions.json`:
-
-```json
-{"guide": "2025.1"}
-```
-
-`python scripts/editions.py status my-corpus` shows every manual, its editions
-and which one is current. Rebuild the index after changing a pin.
-
-[SKILL.md](SKILL.md) has the full workflow, the reasons behind each step, and
-what to do when the input is not a flat folder of PDFs.
-
 ## Managing corpora
 
 Corpora live outside this checkout, so three records say which is which and
@@ -367,6 +395,7 @@ written is one line on stderr.
 | `status <name>` | one corpus in detail, with the last lines of its history |
 | `update <name>`, `update --all` | `update_corpus.py` on one corpus or each; options after `--` are passed on |
 | `outdated [name]` | documents whose manifest names an earlier release than this checkout's (`--since VERSION` for another), and those converted before releases were recorded |
+| `search <name> <question>` | what the server's `search_docs` returns for a question, printed here; `--limit N` |
 | `install <name>` | the corpus's `mcp_server.py --install`, copying the server beside the index first if it is not there; `--upgrade`, `--uninstall` |
 | `add <path>` | registers a corpus that exists; one built before `corpus.json` gets its record |
 | `scan <folder>` | registers every corpus under a folder and mends the path of one that moved |
@@ -385,7 +414,7 @@ useless fragments.
 
 | script | use |
 |---|---|
-| `corpus.py` | every corpus on this machine by name: make, list, update, find outdated documents, install |
+| `corpus.py` | every corpus on this machine by name: make, list, update, search, find outdated documents, install |
 | `update_corpus.py` | every step below, for whatever waits in `new_docs/`, gated on the checker, the smoke test and the eval |
 | `pick_extractor.py` | inspect a PDF and recommend a converter (prose: `convert_manual.py`) |
 | `convert_manual.py` | PDF to chunks with page numbers, prose or reference by its outline (pymupdf4llm) |
