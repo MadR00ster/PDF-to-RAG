@@ -87,6 +87,26 @@ before touching one. The short version:
 
 ## Workflow
 
+**Take the short path first.** For a new corpus, or new PDFs in one that
+exists, do steps 0 and 1, put the PDFs in `new_docs/`, and run:
+
+```bash
+python scripts/corpus.py update <name> -- --dry-run    # the plan; changes nothing
+python scripts/corpus.py update <name>                 # steps 2 to 7, and the index of step 8
+python scripts/corpus.py install <name>                # the rest of step 8: into the user's editor
+```
+
+That is `update_corpus.py` ("Adding one document later"), which runs steps 2
+to 7 and builds the index for every waiting PDF, with gates the steps run by
+hand do not have: a failing check stops it before the index is touched, and a
+new index replaces the live one only after the smoke test. Do not run the
+steps one script at a time for work it can do. It exits 0 when everything was
+converted, 2 when it held a PDF back (the report says what decision each one
+needs; give it in `--titles` and run again) and 1 when it stopped. Go to the
+numbered steps for what it leaves: a held PDF, a failing check to diagnose, a
+repair to a corpus converted earlier, an input that is not a flat folder of
+PDFs. They are also what each stage does and why.
+
 0. **Find the corpus.** `python scripts/corpus.py list` shows every corpus
    built on this machine, by name, with its path and whether it needs
    attention. Run it before asking the user where a corpus is, and act on one
