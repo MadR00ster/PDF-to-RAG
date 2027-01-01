@@ -11,6 +11,7 @@ see them all, and act on one by name instead of by path.
   python scripts/corpus.py update my-corpus -- --dry-run # what follows -- goes to update_corpus.py
   python scripts/corpus.py outdated                      # documents converted by an older release
   python scripts/corpus.py install my-corpus             # its MCP server, into VS Code
+  python scripts/corpus.py search my-corpus "a question" # what search returns, with no editor
   python scripts/corpus.py add path/to/corpus            # take in a corpus built before, or elsewhere
   python scripts/corpus.py scan ~/work                   # find corpora under a folder; mends moved ones
   python scripts/corpus.py forget my-corpus              # drop it from the list; deletes nothing
@@ -627,6 +628,24 @@ def cmd_install(args) -> int:
     return code
 
 
+def cmd_search(args) -> int:
+    """What the server's search_docs returns for a question, in the terminal:
+    the way to see a corpus answer before any editor is set up. The server's
+    own search and its own formatting, so this is what a client gets."""
+    entry = find(args.corpus)
+    db = Path(entry["path"]) / INDEX_NAME
+    if not db.is_file():
+        raise Problem(f"`{entry.get('name')}` has no index yet ({db}). Build it: corpus.py update \"{entry.get('name')}\"")
+    import mcp_server
+    mcp_server.CORPUS = mcp_server.Corpus(db)
+    query = " ".join(args.query)
+    try:
+        print(mcp_server.format_results(mcp_server.search(query, limit=args.limit), query))
+    except ValueError as exc:
+        raise Problem(str(exc)) from None
+    return 0
+
+
 def main() -> int:
     utf8_console()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -680,6 +699,12 @@ def main() -> int:
     p.add_argument("--upgrade", action="store_true", help="move to the newest MCP SDK")
     p.add_argument("--uninstall", action="store_true", help="take the registration out instead")
     p.set_defaults(run=cmd_install)
+
+    p = sub.add_parser("search", help="ask a corpus's index a question here, with no editor: what search_docs returns")
+    p.add_argument("corpus")
+    p.add_argument("query", nargs="+", help="the question, or an identifier")
+    p.add_argument("--limit", type=int, default=5, help="how many sections to show (default 5)")
+    p.set_defaults(run=cmd_search)
 
     # What follows a bare -- goes to the script a command runs, untouched:
     # argparse would take an option there for one of this command's own.
